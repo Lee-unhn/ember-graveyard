@@ -101,4 +101,6 @@
   if (window.CONTENT && CONTENT.look) { const s = document.createElement('script'); s.src = document.currentScript.src.replace(/[^/]*$/, 'look.js'); document.head.appendChild(s); }
   // 同上：有 CONTENT.spellkit（地形動作與法術擴充）才載入 kit/spellkit.js
   if (window.CONTENT && CONTENT.spellkit) { const s = document.createElement('script'); s.src = document.currentScript.src.replace(/[^/]*$/, 'spellkit.js'); document.head.appendChild(s); }
+  // 同上：有 CONTENT.scenes（換場景）才載入 kit/scene.js
+  if (window.CONTENT && CONTENT.scenes) { const s = document.createElement('script'); s.src = document.currentScript.src.replace(/[^/]*$/, 'scene.js'); document.head.appendChild(s); }
 })();
