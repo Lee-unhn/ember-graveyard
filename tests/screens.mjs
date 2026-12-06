@@ -219,7 +219,7 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (con
     await page.waitFor(`__fr > 8`, 10000);
     const png = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64');
     const f = join(OUT, `${vp}-${mode}.png`); writeFileSync(f, png); files.push(f);
-    const S = await page.evaluate(`(() => { const v = new THREE.Vector3(), px = (x, z) => { v.set(x, 0, z).project(camera); return [Math.round((v.x + 1) / 2 * innerWidth), Math.round((1 - v.y) / 2 * innerHeight), Math.abs(v.x) < .95 && Math.abs(v.y) < .95]; };
+    const S = await page.evaluate(`(() => { const v = new THREE.Vector3(), px = (x, z) => { v.set(x, 0, z).project(camera); const X = Math.round((v.x + 1) / 2 * innerWidth), Y = Math.round((1 - v.y) / 2 * innerHeight), el = Math.abs(v.x) < .95 && Math.abs(v.y) < .95 && document.elementFromPoint(X, Y); return [X, Y, !!el && el.tagName === "CANVAS"]; };   // only ground the page shows (not under a HUD box)
       const far = (x, z) => enemies.every((e) => Math.hypot(e.pos.x - x, e.pos.z - z) > 3), out = [[-9.5, 1], [9.5, 1], [0, -9.5], [-2.5, -9.4], [2.5, -9.4], [-8, -7]].filter(([x, z]) => far(x, z)).map(([x, z]) => px(x, z)).filter((q) => q[2]), ins = [[0, -2], [-1, 3], [3, 3]].map(([x, z]) => px(x, z)).filter((q) => q[2]);
       const shown = (o) => { v.set(o.x, 1, o.z).project(camera); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
       return { out, ins, side: document.scrollingElement.scrollWidth > innerWidth + 1, props: props.filter((p) => p.g && p.g.visible && shown(p)).length, spr: window.EGSprites && EGSprites.propRecs ? EGSprites.propRecs.filter((R) => R.m.visible).length : 0, scene: !!EG.scene() }; })()`);
