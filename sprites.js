@@ -272,7 +272,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   function updateProps() {
     for (const R of propRecs) {
       if (R.p.tower) { for (const o of R.g.children) if (o !== R.p.tower.beam) o.visible = false; } else R.g.visible = false;
-      const s = R.name = propState(R), S = R.cfg.st[s]; R.m.visible = !!S; if (!S) continue;
+      const s = R.name = propState(R), S = R.cfg.st[s]; R.m.visible = !!S && !(R.p.tower ? R.p.tower.off : R.p.off); if (!R.m.visible) continue;   // off = hidden by a scene
       const M = R.cfg.at.meta, w = M.frameW / R.cfg.ppu, h = M.frameH / R.cfg.ppu, p = snap(v3.set(R.p.x, 0, R.p.z));
       R.cell = pickSet(S, R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, 0, p.z); R.m.quaternion.copy(camera.quaternion);
     }
@@ -287,7 +287,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     if (TS > renderer.capabilities.maxTextureSize) return warn('CONTENT.sprites.ground：地磚 ' + S + ' 像素時地面貼圖 ' + TS + ' 超過顯示卡上限，地面維持原樣');
     const spec = {}; for (const [k, s] of Object.entries(g.tiles)) { const x = fset(s, at, 'CONTENT.sprites.ground.tiles.' + k); if (x) spec[k] = x; }
     const fall = spec.default || spec.SOIL || Object.values(spec)[0]; if (!fall) return;
-    const byT = []; for (const [k, i] of Object.entries(TER)) byT[i] = spec[k] || fall;
+    const byT = []; for (const [k, i] of Object.entries(TER)) byT[i] = spec[k] || (k === 'VOID' ? null : fall);   // VOID (outside a scene) without its own tile: a flat dark tile
     const H1 = new Float32Array(GN * GN), H2 = new Float32Array(GN * GN);
     for (let i = 0; i < GN * GN; i++) { H1[i] = h2((i % GN) * 7 + 101, Math.floor(i / GN) * 13 + 57); H2[i] = h2((i % GN) * 3 + 911, Math.floor(i / GN) * 5 + 3); }
     const data = new Uint8Array(TS * TS * 4), tex = new T.DataTexture(data, TS, TS, T.RGBAFormat);
@@ -303,10 +303,11 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   }
   // copy tile `cell` of the tile atlas into an RGBA buffer `dst` (row length `dw`) at x, y, top row last (textures start at the bottom)
   function paintTile(dst, dw, x, y, cell) {
+    if (cell < 0) { const S0 = (G.at || A[SP.ground.atlas]).meta.size, c = TP[TER.VOID].col; for (let r = 0; r < S0; r++) for (let k = 0; k < S0; k++) { const d = ((y + r) * dw + x + k) * 4; dst[d] = c[0]; dst[d + 1] = c[1]; dst[d + 2] = c[2]; dst[d + 3] = 255; } return; }
     const at = G.at || A[SP.ground.atlas], M = at.meta, S = M.size, sx = (cell % M.cols) * S, sy = Math.floor(cell / M.cols) * S, px = at.px;
     for (let r = 0; r < S; r++) { const s = ((sy + r) * at.W + sx) * 4, d = ((y + S - 1 - r) * dw + x) * 4; for (let k = 0; k < S * 4; k++) dst[d + k] = px[s + k]; }
   }
-  const tileFor = (i) => pickSet(G.byT[TT[i]], G.H1[i], G.H2[i], time);
+  const tileFor = (i) => { const s = G.byT[TT[i]]; return s ? pickSet(s, G.H1[i], G.H2[i], time) : -2; };
   function updateGround() {
     if (!G.on) return; const { S, TS, shown, lo, hi } = G; let area = 0; lo.fill(GN); hi.fill(-1);
     for (let i = 0; i < GN * GN; i++) { const c = tileFor(i); if (c === shown[i]) continue; shown[i] = c;

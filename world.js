@@ -43,13 +43,14 @@ for(let i=0;i<6;i++){const [x,z]=freeSpot(9,36),g=new THREE.Group(),base=new THR
   const lid=new THREE.Mesh(new THREE.BoxGeometry(1.12,.16,2.12),stoneMat);lid.position.y=.68;g.add(lid);
   const rune=new THREE.Mesh(new THREE.BoxGeometry(.5,.02,.08),new THREE.MeshBasicMaterial({color:0x6fd8ff}));rune.position.y=.77;lid.add(rune);rune.position.y=.09;
   g.position.set(x,0,z);g.rotation.y=rand(0,TAU);scene.add(g);const ob={x,z,r:.95};obstacles.push(ob);addProp({kind:'sarc',g,x,z,ob,hp0:4,lid,lid0:lid.position.clone()})}
-{const mush=new THREE.MeshBasicMaterial({color:0x4fd8c0});for(let i=0;i<70;i++){const [x,z]=freeSpot(3,42);const m=new THREE.Mesh(new THREE.SphereGeometry(rand(.05,.11),6,4),mush);m.position.set(x,.05,z);scene.add(m)}}
+// 地上的小發光點放在 decoG 群組裡（kit/core.js），換場景（EG.enterScene）時一起藏起來
+{const mush=new THREE.MeshBasicMaterial({color:0x4fd8c0});for(let i=0;i<70;i++){const [x,z]=freeSpot(3,42);const m=new THREE.Mesh(new THREE.SphereGeometry(rand(.05,.11),6,4),mush);m.position.set(x,.05,z);decoG.add(m)}}
 towerObs.forEach(o=>o.r=1.1);
 Math.random=_sysRandom;  // 擺設完成，戰鬥中的亂數恢復正常
 
 /* ---------- 地形網格：每格 1 單位，88×88 格涵蓋整座墓園（參考 The-Waste-Land 的地形破壞＋地形殺） ---------- */
 const GN=88,GH=44,TPX=8;  // 格數、半寬、每格在貼圖上幾像素
-const TER={GRASS:0,SOIL:1,PAVE:2,WATER:3,MUD:4,FIRE:5,ASH:6,LAVA:7,CRATER:8,OBSID:9,SHOCK:10,BLOOD:11,WISP:12,BONE:13,STEAM:14};
+const TER={GRASS:0,SOIL:1,PAVE:2,WATER:3,MUD:4,FIRE:5,ASH:6,LAVA:7,CRATER:8,OBSID:9,SHOCK:10,BLOOD:11,WISP:12,BONE:13,STEAM:14,VOID:15};
 // ed／pd 每秒對怪／玩家傷害，em／pm 移動倍率，col 地面色，glow 發光色
 const TP=[
   {n:'枯草',col:[86,92,52,170],flam:1},
@@ -66,7 +67,8 @@ const TP=[
   {n:'血沼',col:[80,10,18,215],ed:10,em:.5,glow:[90,6,14]},
   {n:'磷火墳',col:[40,60,70,220],glow:[60,170,220]},
   {n:'骨堆',col:[168,160,140,200],flam:1},
-  {n:'蒸氣',col:[70,74,78,180],ed:10,em:.9}];
+  {n:'蒸氣',col:[70,74,78,180],ed:10,em:.9},{n:'場外',col:[5,5,9,255],solid:1}];
+// 最後一種「場外」只在換場景（EG.enterScene）時出現，場地以外的格子：擋路、招式改不動、不會演變
 const TT=new Uint8Array(GN*GN),TM=new Float32Array(GN*GN),THP=new Uint8Array(GN*GN);
 const cellOf=(x,z)=>{const gx=Math.floor(x+GH),gz=Math.floor(z+GH);return gx<0||gz<0||gx>=GN||gz>=GN?-1:gz*GN+gx};
 const cellCenter=i=>new V3(i%GN-GH+.5,0,Math.floor(i/GN)-GH+.5);
@@ -116,7 +118,7 @@ for(let i=0;i<GN*GN;i++)paintCell(i);
 const terrMat=new THREE.MeshLambertMaterial({map:tTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
 const glowMat=new THREE.MeshBasicMaterial({map:gTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2});
 for(const [m,y] of [[terrMat,.015],[glowMat,.025]]){const p=new THREE.Mesh(new THREE.PlaneGeometry(GN,GN,GN,GN),m);p.rotation.x=-Math.PI/2;p.position.y=y;p.renderOrder=1;scene.add(p)}
-function setT(i,t,tm){if(i<0)return;TT[i]=t;TM[i]=tm||0;if(t===TER.OBSID)THP[i]=3;paintCell(i)}
+function setT(i,t,tm){if(i<0||TT[i]===TER.VOID)return;TT[i]=t;TM[i]=tm||0;if(t===TER.OBSID)THP[i]=3;paintCell(i)}
 
 // 招式改地形
 const booms=[];
@@ -144,7 +146,7 @@ function boom(i){const p=cellCenter(i);TT[i]=TER.CRATER;TM[i]=0;paintCell(i);
 let caAcc=0;const hot=[],NB=[[1,0],[-1,0],[0,1],[0,-1]];
 function automata(dt){const cx=Math.floor(player.pos.x+GH),cz=Math.floor(player.pos.z+GH),R=24,ch=[],dec=[];hot.length=0;
   for(let gz=Math.max(0,cz-R);gz<=Math.min(GN-1,cz+R);gz++)for(let gx=Math.max(0,cx-R);gx<=Math.min(GN-1,cx+R);gx++){const i=gz*GN+gx,t=TT[i];
-    if(t===TER.SOIL||t===TER.GRASS||t===TER.PAVE||t===TER.MUD||t===TER.BONE)continue;
+    if(t===TER.SOIL||t===TER.GRASS||t===TER.PAVE||t===TER.MUD||t===TER.BONE||t===TER.VOID)continue;
     if(t===TER.FIRE){TM[i]-=dt;hot.push(i);if(TM[i]<=0){ch.push(i,TER.ASH,0);continue}
       for(const [dx,dz] of NB){const nx=gx+dx,nz=gz+dz;if(nx<0||nz<0||nx>=GN||nz>=GN)continue;const n=nz*GN+nx,nt=TT[n];
         if(isFlam(nt)){if(Math.random()<spreadP(nt))ch.push(n,TER.FIRE,nt===TER.BONE?7:4)}else if(nt===TER.WISP){if(Math.random()<.25)ch.push(n,-1,0)}}}
@@ -187,7 +189,7 @@ function terrainEffects(e,dt){
   return tp.em||1}
 
 // 可破壞物：受擊、倒下、壓怪
-function damageProps(pos,r,dmg,src){for(const p of props){if(p.state!=='up')continue;const d=Math.hypot(p.x-pos.x,p.z-pos.z);if(d>r+.6)continue;
+function damageProps(pos,r,dmg,src){for(const p of props){if(p.state!=='up'||p.off)continue;const d=Math.hypot(p.x-pos.x,p.z-pos.z);if(d>r+.6)continue;
   if(p.kind==='tree'){if(src==='fire'||src==='meteor'||src==='boom')igniteTree(p);continue}
   p.hp-=dmg;if(p.hp<=0)breakProp(p,pos)}}
 function igniteTree(p){if(p.state!=='up')return;p.state='burning';p.t=6;p.src=null;p.c=egCur}
@@ -217,7 +219,7 @@ function flushTerrain(){
         subUpload(tTex,tData,x,y,w,TPX);subUpload(gTex,gData,x,y,w,TPX);terrStats.strips++}
       terrStats.partial++;terrStats.px+=area}}
   glowMat.opacity=.85+.15*Math.sin(time*3)}
-function updateProps(dt){for(const p of props){
+function updateProps(dt){for(const p of props){if(p.off)continue;
   if(p.kind==='tree'&&p.state==='up'&&tileAt(p.x,p.z)===TER.FIRE)igniteTree(p);
   if(p.state==='burning'){p.t-=dt;rate(p.acc,'f',36,dt,()=>ADD.emit({x:p.x+rand(-.3,.3),y:rand(.3,p.len),z:p.z+rand(-.3,.3),vy:rand(1,2),vx:rand(-.3,.3),vz:rand(-.3,.3),kind:0,fm:0,fps:24,life:rand(.4,.7),s0:rand(.6,1),s1:.15,r:1,g:.8,b:.6,a0:.95,a1:0}));
     rate(p.acc,'g',1,dt,()=>terrainBlast(new V3(p.x,0,p.z),1.4,'fire'));p.mat.color.setHex(0x2a211b).multiplyScalar(Math.max(.25,p.t/6));

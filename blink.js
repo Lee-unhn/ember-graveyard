@@ -15,7 +15,7 @@ const hurt0=hurtPlayer,up0=updatePlayer,cw0=clearWorld;
 window.clearWorld=function(){inv=0;return cw0.apply(this,arguments)};
 window.hurtPlayer=function(){if(inv>0)return;return hurt0.apply(this,arguments)};
 window.updatePlayer=dt=>{inv=Math.max(0,inv-dt);up0(dt)};
-const inArena=(x,z)=>Math.hypot(x,z)<=42.5;
+const inArena=(x,z)=>egInside(x,z,0);   // 場地裡（換場景時是場景的邊界）
 const solid=(x,z)=>{for(const o of obstacles)if(o.r&&Math.hypot(x-o.x,z-o.z)<o.r+.4)return true;const p={x,z};solidPush(p,.4);return p.x!==x||p.z!==z};
 // farthest free spot on the line (checked every 0.2 m or less): never outside the arena, never inside a prop or rock tile
 function reach(x0,z0,dx,dz,P){let best=0;const n=Math.ceil(P.distance/.2);

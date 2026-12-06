@@ -126,6 +126,10 @@
     if (has('terrainHit')) { const c = cellCenter(i); egEmit('terrainHit', { cell: i, x: c.x, z: c.z, el, from: TNAME[from], to: TNAME[TT[i]], cast: egCur }); }
   });
   wrap('resetTerrain', (f0) => function () { back.clear(); fenceT.fill(0); state.back = 0; return f0.apply(this, arguments); });
+  // a scene (EG.enterScene) swaps the whole grid: the field's pending returns wait until it comes back
+  let backAway = null;
+  EG.on('sceneEnter', () => { if (!backAway) backAway = new Map(back); back.clear(); state.back = 0; });
+  EG.on('sceneLeave', () => { back.clear(); if (backAway) for (const [k, v] of backAway) back.set(k, v); backAway = null; state.back = back.size; });
 
   // ---------------------------------------------------------------- fences that carry current
   const fenceT = new Float32Array(FENCE_N), fences = props.filter((p) => p.kind === 'fence'), SEG = 2 * Math.PI * 44 / FENCE_N;
@@ -158,7 +162,7 @@
   function ring(x, z, r, el, w = 1, secs) { const pts = [], n = Math.max(12, Math.ceil(TAU * r / 0.4)); for (let k = 0; k <= n; k++) pts.push([x + Math.cos(k / n * TAU) * r, z + Math.sin(k / n * TAU) * r]); return path(pts, el, w, secs); }
   // a lightning strike on the ground: current in water, blood marsh, steam and mud, a short fire on soil and ash, trees catch fire, fences carry current
   function strike(x, z, r) { let n = 0; withSecs(0, () => cellsIn(V(x, z), r, (i) => { n++; const t = TT[i]; applyEl(i, t === TER.SOIL || t === TER.ASH ? 'ember' : 'volt'); }));
-    for (const p of props) if (p.kind === 'tree' && p.state === 'up' && Math.hypot(p.x - x, p.z - z) < r + 0.5) igniteTree(p);
+    for (const p of props) if (p.kind === 'tree' && p.state === 'up' && !p.off && Math.hypot(p.x - x, p.z - z) < r + 0.5) igniteTree(p);
     chargeFence(x, z, r); return n; }
   // a moving head (sweeping fire, a rope of flame, a line of light) that applies its element to each cell it passes
   const sweeps = [];
@@ -228,7 +232,7 @@
   // ---------------------------------------------------------------- the aim point of the cast being released (projectiles only get origin and direction)
   let aim = null;
   wrap('releaseCast', (f0) => function (c) { aim = c && c.target ? c.target.clone() : null; try { return f0.apply(this, arguments); } finally { aim = null; } });
-  const toArena = (q) => { const R = Math.hypot(q.x, q.z); if (R > 42.5) { q.x *= 42.5 / R; q.z *= 42.5 / R; } return q; };
+  const toArena = (q) => egBound(q, 0);   // the arena edge (a scene's edge while one is entered)
 
   // ---------------------------------------------------------------- fireballs and orbs that need more than the engine's flight (kept apart from projs)
   const skProjs = [], MIRROR = (t) => t === TER.WATER || t === TER.SHOCK || t === TER.OBSID;
@@ -506,7 +510,7 @@
   EG.status = status;
   EG.statusOf = (e) => e && e.sk ? { root: e.sk.root, stun: e.sk.stun, ground: e.sk.ground } : { root: 0, stun: 0, ground: 0 };
   EG.glow = glow;
-  EG.propsNear = (x, z, r, kind) => props.filter((p) => (!kind || p.kind === kind) && Math.hypot(p.x - x, p.z - z) <= r);
+  EG.propsNear = (x, z, r, kind) => props.filter((p) => !p.off && (!kind || p.kind === kind) && Math.hypot(p.x - x, p.z - z) <= r);
   EG.setSkill = setSkill;
   EG.terrainAssists = () => state.assists;
   if (isObj(S0.skills)) for (const [id, s] of Object.entries(S0.skills)) if (SKILLS.includes(id) && isObj(s)) setSkill(id, s);
