@@ -457,8 +457,42 @@ async function spellkitFlow() {
   } finally { await p.close(); }
 }
 
+async function sceneFlow() {
+  // scene switch (EG.enterScene): inside a small round room the real keys and mouse work, the edge holds, the room's terrain reacts, blink stays in;
+  // leaving brings the field back. Setup shortcuts (entering, leaving, parking monsters) are marked; every action under test is a real event.
+  const p = await openPage(url, { width: W, height: H });
+  try {
+    await p.waitFor(`document.querySelector('#loading').hidden && !document.querySelector('#go').disabled`, 60000);
+    await p.clickSel('#go'); await sleep(200);
+    // setup: no monsters, blink on, a room of radius 8 with a patch of wisp graves east of the middle
+    const field = await p.evaluate(`(() => { for (const e of enemies) { e.pos.set(30, 0, 30); e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 }); } EG.enableBlink(true);
+      window.__sc = []; EG.on('sceneEnter', (n) => __sc.push('in:' + n)); EG.on('sceneLeave', (n) => __sc.push('out:' + n)); player.pos.set(5, 0, 5);
+      const ok = EG.enterScene({ name: 'e2e', shape: 'circle', r: 8, floor: 'SOIL', paint: [{ t: 'WISP', x: 0, z: -4, r: 1.6 }], spawn: [0, 2] });
+      return { ok, n: enemies.length, props: props.filter((q) => q.g && q.g.visible).length }; })()`);
+    rep.ok(field.ok && field.n === 0 && field.props === 0, 'scene: entering clears the monsters and hides the props', field);
+    await p.keyDown('KeyD'); await p.waitFor(`player.pos.x > 7`, 5000); await sleep(500); await p.keyUp('KeyD');
+    rep.ok(await p.evaluate(`Math.hypot(player.pos.x, player.pos.z) <= 8 && player.pos.x > 6.5`), 'scene: holding D walks the mage to the room edge and the edge holds');
+    await p.keyDown('KeyA'); await p.waitFor(`player.pos.x < 0.5`, 6000); await p.keyUp('KeyA');
+    // aim at the graves (a world point turned into screen pixels) and press the left button
+    const aim = await p.evaluate(`(() => { const v = new THREE.Vector3(0.5, 0, -3.5).project(camera); return [Math.round((v.x + 1) / 2 * innerWidth), Math.round((1 - v.y) / 2 * innerHeight)]; })()`);
+    const w0 = await p.evaluate(`TT.filter((t) => t === TER.WISP).length`);
+    await p.mouse('mouseMoved', aim[0], aim[1]); await p.mouse('mousePressed', aim[0], aim[1]);
+    await p.waitFor(`projs.some((q) => q.kind === 'fire') || cds.fire > 0`, 5000); await p.mouse('mouseReleased', aim[0], aim[1]);
+    rep.ok(await p.waitFor(`TT.filter((t) => t === TER.WISP).length < ${w0}`, 8000), `scene: a fireball clicked onto the graves sets them off (${w0} graves before)`);
+    // blink east from near the edge: the mage stays in the room
+    await p.waitFor('cds.blink === 0', 5000); await p.keyDown('KeyD'); await p.waitFor(`player.pos.x > 5`, 5000); await p.key('KeyF', 'f', 'f'); await p.keyUp('KeyD'); await sleep(200);
+    rep.ok(await p.evaluate(`Math.hypot(player.pos.x, player.pos.z) <= 8`), 'scene: D + F near the edge does not blink out of the room');
+    // setup: leave
+    const back = await p.evaluate(`(() => { EG.leaveScene(); return { x: player.pos.x, z: player.pos.z, props: props.filter((q) => q.g && q.g.visible).length, ev: __sc.join() }; })()`);
+    rep.ok(Math.abs(back.x - 5) < 1e-9 && Math.abs(back.z - 5) < 1e-9 && back.props > 20 && back.ev === 'in:e2e,out:e2e', 'scene: leaving puts the mage where it entered and the props back', back);
+    await p.keyDown('KeyD'); await p.waitFor(`player.pos.x > 12`, 6000); await p.keyUp('KeyD');
+    rep.ok(await p.evaluate(`player.pos.x > 12`), 'scene: back on the field the mage walks past the old room edge');
+    rep.ok(p.errors.length === 0, 'scene: no console errors', p.errors.slice(0, 3));
+  } finally { await p.close(); }
+}
+
 const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7);
-try { if (only === 'keytaps') await keyTapFlow(); else if (only === 'blinksafety') await blinkSafetyFlow(); else if (only === 'sprites') await spriteFlow(); else if (only === 'look') await lookFlow(); else if (only === 'spellkit') await spellkitFlow(); else { await storyFlow(); await freeFlow(); await terrainFlow(); await menusFlow(); await touchFlow(); await blinkFlow(); await blinkSafetyFlow(); await keyTapFlow(); if (!live) { await spriteFlow(); await lookFlow(); await spellkitFlow(); } } }
+try { if (only === 'keytaps') await keyTapFlow(); else if (only === 'blinksafety') await blinkSafetyFlow(); else if (only === 'sprites') await spriteFlow(); else if (only === 'look') await lookFlow(); else if (only === 'spellkit') await spellkitFlow(); else if (only === 'scene') await sceneFlow(); else { await storyFlow(); await freeFlow(); await terrainFlow(); await menusFlow(); await touchFlow(); await blinkFlow(); await blinkSafetyFlow(); await keyTapFlow(); await sceneFlow(); if (!live) { await spriteFlow(); await lookFlow(); await spellkitFlow(); } } }
 catch (e) { rep.ok(false, 'e2e crashed', e.message); }
 finally { srv?.close(); }
 process.exit(rep.done() ? 1 : 0);

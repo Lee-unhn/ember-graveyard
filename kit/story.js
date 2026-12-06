@@ -49,11 +49,11 @@ const guide=new THREE.Mesh(new THREE.ConeGeometry(.28,.8,3),new THREE.MeshBasicM
 guide.rotation.order='YXZ';guide.visible=false;scene.add(guide);
 let dark=0,darkT=0;function setDark(v,instant){darkT=v;if(instant)dark=v}
 function updateTowers(dt){egPulse();
-  for(const T of TOWERS){if(T.lit){T.light.intensity=2.2*(.85+Math.random()*.3);
+  for(const T of TOWERS){if(T.off){T.light.intensity=0;continue}if(T.lit){T.light.intensity=2.2*(.85+Math.random()*.3);
       rate(T.acc,'f',T.kind?34:26,dt,()=>ADD.emit({x:T.x+rand(-.3,.3),y:3.8,z:T.z+rand(-.3,.3),vx:rand(-.2,.2),vy:rand(1.2,2.2),vz:rand(-.2,.2),kind:T.kind,fm:T.kind?2:0,frame:0,fps:24,
         life:rand(.5,.8),s0:T.kind?.7:1.2,s1:.15,r:T.c[0],g:T.c[1],b:T.c[2],a0:1,a1:0}))}
     if(T.beam.visible)T.beam.material.opacity=.45+.2*Math.sin(time*4)}
-  const T=story.on&&(story.phase==='goto'||story.phase==='ignite')?TOWERS[story.act]:null;
+  const T=story.on&&!egSc&&(story.phase==='goto'||story.phase==='ignite')?TOWERS[story.act]:null;
   if(T){const dx=T.x-player.pos.x,dz=T.z-player.pos.z,d=Math.hypot(dx,dz)||1;guide.visible=d>3;guide.material.color.setHex(T.col);
     guide.position.set(player.pos.x+dx/d*1.8,.2,player.pos.z+dz/d*1.8);guide.rotation.set(Math.PI/2,Math.atan2(dx,dz),0)}else guide.visible=false;
   dark+=(darkT-dark)*Math.min(1,dt*1.5);// 畫面亮度（設定）：只放大環境光與月光、霧變薄；法術與燈塔的光不變，特效不會被沖淡
@@ -62,7 +62,7 @@ function updateTowers(dt){egPulse();
 const ACTS=CONTENT.acts;
 function obj(main,sub){const o=$('#objective');o.hidden=false;o.innerHTML=main+(sub?`<small>${sub}</small>`:'')}
 function refreshSkillLabels(){$('#mfire').textContent=tierOf('fire')?egZh(spellP('fire').shots)+'連發':'單發';$('#mbolt').textContent=tierOf('bolt')?`彈跳 ${spellP('bolt').bounces} 次`:'單擊';$('#mmeteor').textContent=tierOf('meteor')?egZh(spellP('meteor').drops)+'顆連落':'單顆'}
-function clearWorld(){for(const e of enemies){scene.remove(e.g);egFree(e.g);if(e.hpEl)e.hpEl.remove()}enemies.length=0;for(const L of loots){scene.remove(L.g);egFreeMat(L.g);L.el.remove()}loots.length=0;
+function clearWorld(){if(egSc)egSceneLeave(true);for(const e of enemies){scene.remove(e.g);egFree(e.g);if(e.hpEl)e.hpEl.remove()}enemies.length=0;for(const L of loots){scene.remove(L.g);egFreeMat(L.g);L.el.remove()}loots.length=0;
   for(const p of projs)p.dead=true;projs.length=0;for(const s of shocks){scene.remove(s.mesh);egFreeMat(s.mesh)}shocks.length=0;timers.length=0;
   player.alive=true;player.hp=player.maxhp;player.cast=null;player.tacc=0;egRun();P.g.rotation.set(0,0,0);$('#dead').hidden=true;$('#bossbar').hidden=true;story.boss=null;setDark(0,true);
   for(const m of meteors){m.dead=true;scene.remove(m.mesh);egFreeMat(m.mesh);scene.remove(m.ring);egFreeMat(m.ring)}meteors.length=0;for(const b of burns){b.dead=true;scene.remove(b.decal);egFree(b.decal)}burns.length=0;
@@ -93,7 +93,7 @@ function updateStory(dt){if(!story.on)return;
   if(story.phase==='fight'){const k=Math.min(story.goal,player.kills-story.killsAt);obj(`擊倒甦醒的${EG_TERM.undead}　${k} / ${story.goal}`,`第 ${story.act+1} 幕`);
     if(k>=story.goal){story.phase='goto';TOWERS[story.act].beam.visible=true;toast(`${EG_TERM.go}${TOWERS[story.act].name}`);sfx.pick()}}
   else if(story.phase==='goto'||story.phase==='ignite'){const T=TOWERS[story.act],d=Math.hypot(player.pos.x-T.x,player.pos.z-T.z);
-    if(d<2.8&&player.alive){if(story.phase==='goto'){story.phase='ignite';if(!story.ambushed){story.ambushed=true;ambush(T)}}story.ign=Math.min(1,story.ign+dt/3)}
+    if(d<2.8&&player.alive&&!egSc){if(story.phase==='goto'){story.phase='ignite';if(!story.ambushed){story.ambushed=true;ambush(T)}}story.ign=Math.min(1,story.ign+dt/3)}
     else if(story.phase==='ignite'){story.ign=Math.max(0,story.ign-dt/4);if(story.ign<=0)story.phase='goto'}
     if(story.phase==='ignite'&&egFx(T))rate(T.acc,'ig',10+60*story.ign,dt,()=>{const a=rand(0,TAU),r=rand(.6,2.4);
       ADD.emit({x:T.x+Math.cos(a)*r,y:.1,z:T.z+Math.sin(a)*r,vx:-Math.cos(a)*r*.6,vy:rand(2,4),vz:-Math.sin(a)*r*.6,kind:3,fm:2,frame:0,life:.7,s0:.22,s1:.05,r:T.c[0],g:T.c[1],b:T.c[2],a0:1,a1:0})});
