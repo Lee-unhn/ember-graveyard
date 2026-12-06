@@ -204,13 +204,14 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
     R.ok(page.errors.length === 0, `${vp}: spellkit: console errors 0`, page.errors.slice(0, 3).join(' | '));
   } finally { await page.close(); }
 }
+const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scenes = true;';   // a content pack that asks for kit/scene.js
 // scene switch (EG.enterScene): a round room on the demo page and on the look page with pixel tiles; outside the room the ground is dark,
 // inside it is not, nothing of the field (props, towers) is on screen, and the page does not scroll sideways
-for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, init, ready] of [['scene', '', 'true'], ['scene-look', lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && EGLook.state.decorReady']]) {
+for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, init, ready] of [['scene', SCENES_INIT, 'true'], ['scene-look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && EGLook.state.decorReady']]) {
   if (remote) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init });
   try {
-    R.ok(await page.waitFor(`!document.querySelector('#go').disabled && ${ready}`, 60000), `${vp}: ${mode}: page ready`);
+    R.ok(await page.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 60000), `${vp}: ${mode}: page ready`);
     await page.evaluate(`try{localStorage.clear()}catch(e){};startFree();player.maxhp=player.hp=1e9;for(const e of enemies)e.T=Object.assign({},e.T,{speed:0,dmg:0});
       EG.enterScene({ name: 'shot', shape: 'circle', r: 7, floor: 'GRASS', paint: [{ t: 'WISP', x: -3, z: 0, r: 1.5 }, { t: 'WATER', x0: 2, z0: -2, x1: 4, z1: 1 }, { t: 'BONE', x: 0, z: 4, r: 1 }], spawn: [0, 1] });
       spawnEnemy('spider', 3, -4, 1); spawnEnemy('ghost', 4, 2, 1); for (const e of enemies) e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 });

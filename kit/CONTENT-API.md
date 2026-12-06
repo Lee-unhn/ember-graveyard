@@ -8,7 +8,7 @@
 1. three.js（CDN）
 2. 內容包的 script（全部先於 `kit/`），每個只做 `window.CONTENT = window.CONTENT || {}` 再補欄位
 3. `kit/core.js`、`world.js`、`combat.js`、`systems.js`、`story.js`、`ui.js`、`boot.js`（一般 script，不加 `defer`，依序執行；頂層 `const`／`let`／`function` 在檔案之間以名稱共用，不是 ES module）
-4. `kit/controls.js` 起的 `defer` 腳本（觸控與改鍵、閃現 `kit/blink.js`、後製、像素角色、光影、地面細節、霧、角色載入器；`blink.js` 要排在 `controls.js` 之後），整份文件解析完才依文件順序執行。像素圖素材模組 `kit/sprites.js`、夜色與光的模組 `kit/look.js`、地形動作與法術擴充的模組 `kit/spellkit.js` 不在 `index.html` 裡：最後一支 `kit/character.js` 看到 `CONTENT.sprites`／`CONTENT.look`／`CONTENT.spellkit` 時才把它們加進頁面（見「像素圖素材」「夜色與光」「地形動作與法術擴充」）
+4. `kit/controls.js` 起的 `defer` 腳本（觸控與改鍵、閃現 `kit/blink.js`、後製、像素角色、光影、地面細節、霧、角色載入器；`blink.js` 要排在 `controls.js` 之後），整份文件解析完才依文件順序執行。像素圖素材模組 `kit/sprites.js`、夜色與光的模組 `kit/look.js`、地形動作與法術擴充的模組 `kit/spellkit.js`、換場景的模組 `kit/scene.js` 不在 `index.html` 裡：最後一支 `kit/character.js` 看到 `CONTENT.sprites`／`CONTENT.look`／`CONTENT.spellkit`／`CONTENT.scenes` 時才把它們加進頁面（見「像素圖素材」「夜色與光」「地形動作與法術擴充」「換場景」）
 5. 頁面最後一個內嵌 script 只呼叫 `loop()` 啟動主迴圈
 
 `kit/core.js` 開頭檢查 `window.CONTENT`，沒有就丟出明確錯誤，並把原因寫在讀取畫面上（之後任何同步 script 找不到或丟錯，只要讀取畫面還開著，也會顯示「載入失敗：…」）。
@@ -672,6 +672,8 @@ addEventListener('pointerdown', () => { const bus = EG.musicBus(); if (bus && !w
 ### 換場景（進出另一塊場地）
 
 擴充腳本可以把主角帶進另一塊場地（例如一間小房間），之後再帶回原本的場地。場地的大小與形狀可以不同；不呼叫時引擎完全照舊。
+
+**選用模組**：`kit/scene.js` 不在 `index.html` 裡，內容包設了 `CONTENT.scenes`（任何為真的值，例如 `true`）時才由 `kit/character.js` 加進頁面（和 `kit/sprites.js`、`kit/look.js`、`kit/spellkit.js` 同一種載入法）。它是延後載入的：`DOMContentLoaded` 之後才有 `EG.enterScene`，擴充腳本要在呼叫的那一刻再檢查（`typeof EG.enterScene === 'function'`），不要在載入時就認定沒有。沒設 `CONTENT.scenes` 的頁面不下載它，場地邊界與以前相同（場地邊界的讀法 `egBound`、`egInside` 與「場外」地形在引擎本體，有沒有這個模組都一樣）。
 
 | 呼叫 | 作用 |
 |---|---|

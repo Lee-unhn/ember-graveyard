@@ -202,12 +202,22 @@ if (!live && !spritesOnly && !lookOnly && !sceneOnly) {
     rep.ok(r.errors.length === 0, 'spellkit(full): no page errors', r.errors.slice(0, 3));
   } catch (e) { rep.ok(false, 'spellkit(full) runner crashed', e.message); } finally { await r.close(); }
 }
+const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scenes = true;';   // a content pack that asks for kit/scene.js
 // ---------------------------------------------------------------- scene switch (EG.enterScene): demo page, look page with the test atlases, spellkit page
 if (!live && !spritesOnly && !lookOnly && !kitOnly || sceneOnly) {
-  for (const [mode, init, ready, min] of [['demo', '', 'true', 17], ['look', lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady', 18], ['spellkit', spellkitInit(), 'window.EGSpellkit && EGSpellkit.state.on', 18]]) {
+  // 1. the demo page (no CONTENT.scenes): kit/scene.js is never requested, there is no EG.enterScene, and the arena edge is the field's
+  const p = await openPage(url);
+  try {
+    await p.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed)`, 60000);
+    const inert = await p.evaluate(`({ asked: [...document.scripts].some((s) => /scene\.js/.test(s.src)) || performance.getEntriesByType('resource').some((r) => /scene\.js/.test(r.name)), api: typeof EG.enterScene, sc: egSc, edge: (() => { const q = { x: 50, z: 0 }; pushOut(q, 0.4); return q.x; })() })`);
+    rep.ok(!inert.asked && inert.api === 'undefined' && inert.sc === null && Math.abs(inert.edge - 42.5) < 1e-9, 'scene: the demo page (no CONTENT.scenes) never loads kit/scene.js, has no EG.enterScene and keeps the 42.5 m arena edge', inert);
+    rep.ok(p.errors.length === 0, 'scene: no page errors on the demo page', p.errors.slice(0, 3));
+  } catch (e) { rep.ok(false, 'scene inert check crashed', e.message); } finally { await p.close(); }
+  // 2. pages that ask for the module: alone, with the night look and test atlases, with the spellkit fixture
+  for (const [mode, init, ready, min] of [['demo', SCENES_INIT, 'true', 17], ['look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady', 18], ['spellkit', SCENES_INIT + spellkitInit(), 'window.EGSpellkit && EGSpellkit.state.on', 18]]) {
     const q = await openPage(url, { init });
     try {
-      rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && ${ready}`, 30000), `scene(${mode}): page booted`);
+      rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 30000), `scene(${mode}): page booted and kit/scene.js is on`);
       await q.evaluate(readFileSync(join(ROOT, 'tests', 'scene.spec.js'), 'utf8'));
       const results = await q.evaluate(`window.__runScene('${mode}')`);
       for (const x of results) rep.ok(x.ok, `scene(${mode}): ${x.name}`, x.err);

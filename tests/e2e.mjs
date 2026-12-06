@@ -460,9 +460,9 @@ async function spellkitFlow() {
 async function sceneFlow() {
   // scene switch (EG.enterScene): inside a small round room the real keys and mouse work, the edge holds, the room's terrain reacts, blink stays in;
   // leaving brings the field back. Setup shortcuts (entering, leaving, parking monsters) are marked; every action under test is a real event.
-  const p = await openPage(url, { width: W, height: H });
+  const p = await openPage(url, { width: W, height: H, init: 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scenes = true;' });   // a pack that asks for kit/scene.js
   try {
-    await p.waitFor(`document.querySelector('#loading').hidden && !document.querySelector('#go').disabled`, 60000);
+    await p.waitFor(`document.querySelector('#loading').hidden && !document.querySelector('#go').disabled && typeof EG.enterScene === 'function'`, 60000);
     await p.clickSel('#go'); await sleep(200);
     // setup: no monsters, blink on, a room of radius 8 with a patch of wisp graves east of the middle
     const field = await p.evaluate(`(() => { for (const e of enemies) { e.pos.set(30, 0, 30); e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 }); } EG.enableBlink(true);
