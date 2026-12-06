@@ -8,7 +8,7 @@ export const SCENE_MUTATIONS = [
   ["{n:'場外',col:[5,5,9,255],solid:1}", "{n:'場外',col:[5,5,9,255]}", 'demo'],                                                       // outside cells do not block
   ['if(!e.T.float)pushOut(e.pos,e.radius);else egBound(e.pos,e.radius)', 'if(!e.T.float)pushOut(e.pos,e.radius)', 'demo'],           // floaters leave the room
   ['||!egInside(p.pos.x,p.pos.z,1.5)){', '||Math.hypot(p.pos.x,p.pos.z)>44){', 'demo'],                                               // projectiles fly through the wall
-  ['const inArena=(x,z)=>egInside(x,z,0);', 'const inArena=(x,z)=>Math.hypot(x,z)<=42.5;', 'demo'],                                   // blink jumps out of the room
+  // (blink's own bound egInside is a second guard: the solid outside cells already stop it, so its check is caught by the 'outside cells do not block' defect above)
   ['function setT(i,t,tm){if(i<0||TT[i]===TER.VOID)return;', 'function setT(i,t,tm){if(i<0)return;', 'demo'],                        // spells turn outside cells into lava
   // laying the room out
   ['put(cellOf(cx+q[0],cz+q[1]))', 'put(cellOf(cx+q[1],cz+q[0]))', 'demo'],                                                           // single cells painted with x and z swapped

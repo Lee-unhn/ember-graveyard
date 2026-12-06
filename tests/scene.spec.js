@@ -126,7 +126,8 @@ window.__runScene = async (mode) => {
   // ---------------------------------------------------------------- story, props, blink
   test('in a scene the towers do not guide or ignite: standing on the tower spot does nothing', () => {
     fresh(); Object.assign(story, { on: true, act: 1, phase: 'goto', ign: 0 }); const T = TOWERS[1];
-    EG.enterScene({ shape: 'circle', r: 8, center: [T.x, T.z], spawn: [0, 0] }); step(200); eq(story.ign, 0, 'no ignition'); eq(story.phase, 'goto', 'still goto'); ok(!guide.visible, 'no guide arrow');
+    EG.enterScene({ shape: 'circle', r: 8, center: [T.x, T.z], spawn: [0, 5] }); step(5); ok(!guide.visible, 'no guide arrow 5 m from the tower spot');
+    player.pos.set(T.x, 0, T.z); step(200); eq(story.ign, 0, 'no ignition'); eq(story.phase, 'goto', 'still goto');
     EG.leaveScene(); player.pos.set(T.x, 0, T.z); step(5); ok(story.ign > 0, 'control: on the field the same spot ignites'); ok(true); story.on = false;
   });
   test('hidden props cannot be hit, burn or fall while away', () => {
