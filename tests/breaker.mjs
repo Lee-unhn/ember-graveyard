@@ -70,6 +70,17 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // scene switch (EG.enterScene / EG.leaveScene, the block at the end of kit/core.js): a new terrain type for the cells outside a scene that blocks and never changes,
+  // the arena edge read through egBound / egInside (main's 42.5 m circle and 44 m projectile limit while no scene is entered), props and towers that a scene put away
+  // neither take hits nor burn, shine, guide or ignite, the ground lights in their own group, clearWorld leaves a scene first
+  [",STEAM:14,VOID:15};", ",STEAM:14};"], ["{n:'蒸氣',col:[70,74,78,180],ed:10,em:.9},{n:'場外',col:[5,5,9,255],solid:1}];", "{n:'蒸氣',col:[70,74,78,180],ed:10,em:.9}];"],
+  ["function setT(i,t,tm){if(i<0||TT[i]===TER.VOID)return;", "function setT(i,t,tm){if(i<0)return;"], ["||t===TER.BONE||t===TER.VOID)continue;", "||t===TER.BONE)continue;"],
+  ["m.position.set(x,.05,z);decoG.add(m)}}", "m.position.set(x,.05,z);scene.add(m)}}"],
+  ["if(p.state!=='up'||p.off)continue;", "if(p.state!=='up')continue;"], ["function updateProps(dt){for(const p of props){if(p.off)continue;", "function updateProps(dt){for(const p of props){"],
+  ["for(const T of TOWERS){if(T.off){T.light.intensity=0;continue}if(T.lit){", "for(const T of TOWERS){if(T.lit){"], ["story.on&&!egSc&&(story.phase==='goto'", "story.on&&(story.phase==='goto'"],
+  ["function clearWorld(){if(egSc)egSceneLeave(true);", "function clearWorld(){"], ["&&player.alive&&!egSc){if(story.phase===", "&&player.alive){if(story.phase==="],
+  ["if(!e.T.float)pushOut(e.pos,e.radius);else egBound(e.pos,e.radius)", "if(!e.T.float)pushOut(e.pos,e.radius);else{const R=Math.hypot(e.pos.x,e.pos.z);if(R>42.5){e.pos.x*=42.5/R;e.pos.z*=42.5/R}}"],
+  ["  solidPush(p,r);\n  egBound(p,r)}", "  solidPush(p,r);\n  const R=Math.hypot(p.x,p.z);if(R>42.5){p.x*=42.5/R;p.z*=42.5/R}}"],["||!egInside(p.pos.x,p.pos.z,1.5)){", "||Math.hypot(p.pos.x,p.pos.z)>44){"],
   // per-cast record, chain-tone hook, burnt-tree reset (DEVLOG timeline #53): each cast carries { id, n, mul } through releases, timers, projectiles, meteors, burns,
   // rites, queued wisp blasts and felled props; dealDamage multiplies by mul (1 unless an extension locks a factor) and the hit event names the cast (defaults = main's numbers)
   ["function after(t,fn){timers.push({t,fn,c:egCur})}", "function after(t,fn){timers.push({t,fn})}"],

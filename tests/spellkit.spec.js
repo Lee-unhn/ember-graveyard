@@ -17,6 +17,9 @@ window.__runSpellkit = async () => {
     while (dlg) endDialog();
     for (const k in keys) keys[k] = false; lmb = false;
     clearWorld(); resetTerrain(); running = true; paused = false;
+    // free play sends a wave 2.5 s after the last monster falls (waveTimer, kept across tests and run down by the page's own frames between them):
+    // a wave arriving mid-test walks through what the test measures (DEVLOG #155: the seed test's dead dummy let one in, a spider set the seed off 0.2 s early)
+    waveTimer = 1e9;
     Object.assign(story, { on: false, phase: 'idle', act: 0, unlocked: new Set(['fire', 'bolt', 'meteor', 'blood']), tier: { fire: 1 }, seen: new Set(), boss: null });
     player.pos.set(0, 0, 0); player.maxhp = player.hp = 1e6; player.alive = true; player.cast = null; player.face = 0;
     for (const k in cds) cds[k] = 0; for (const id of MENUS) document.querySelector('#' + id).hidden = true; syncMenu();

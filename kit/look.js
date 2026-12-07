@@ -287,13 +287,14 @@ vec3 egLookStep( vec3 L ) {
     }
     updateCells(); tuneSprites();
     for (const I of decor) {
-      const show = !!I.m && up(I.owner);
+      const show = !!I.m && up(I.owner) && !egSc;   // a scene (EG.enterScene) hides the field's decorations
       if (I.m) { I.m.visible = show; if (show) at(I.m, I.x, 0, I.z); }
       if (I.light) I.light.intensity = show ? I.i0 * wob(t * I.rate, I.seed) : 0;
     }
     for (const h of halos) {
       const o = h.owner; let k = 0, x = 0, z = 0;
       if (o.group) { k = o.m && o.m.visible ? wob(t * o.rate, o.seed + 1) : 0; x = o.x; z = o.z; }                                                        // decoration
+      else if (o.off) k = 0;                                                                                                                              // tower hidden by a scene
       else { k = o.lit ? 0.92 + 0.08 * Math.sin(t * 1.7 + o.x) : o.pulse && o.light ? Math.min(1, o.light.intensity / (1.25 * MUL.tower)) : 0; x = o.x; z = o.z; }   // tower (or its heartbeat)
       h.k = k; h.m.visible = k > 0.01;
       if (h.m.visible) { at(h.m, x, h.y, z); h.m.material.color.copy(h.base).multiplyScalar(h.peak * k); }

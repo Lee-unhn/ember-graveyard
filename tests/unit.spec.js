@@ -960,7 +960,7 @@ window.__runUnit = async (only) => {
   });
   test('events: each of the ten fires once, with its payload, in a scripted run; EG.off removes a listener', () => {
     fresh(); const got = {}, fns = {}; for (const n of EG.events) { fns[n] = (a) => (got[n] = got[n] || []).push(a); EG.on(n, fns[n]); }
-    eq(EG.events.join(), 'towerLit,actStart,bossStart,bossDown,cast,hit,kill,playerDeath,restart,ending,newGame,continueGame,blink,dialogStart,dialogEnd', 'the event list');
+    eq(EG.events.join(), 'towerLit,actStart,bossStart,bossDown,cast,hit,kill,playerDeath,restart,ending,newGame,continueGame,blink,dialogStart,dialogEnd,sceneEnter,sceneLeave', 'the event list (sceneEnter and sceneLeave: the scene switch, tests/scene.spec.js)');
     const TEN = EG.events.slice(0, 10); // newGame / continueGame have their own test below
     try { withContent({ combat: { critChance: 0 } }, () => {
       const e = still(spawnEnemy('lizard', 4, 0, 1) || enemies[0]);

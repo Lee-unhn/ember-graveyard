@@ -7,13 +7,14 @@
 // CONTENT.look and atlases (tests/lib/look-fixture.js) and on one with only a moved tower flame.
 // Then the optional terrain actions and spell extensions (kit/spellkit.js): inert on the demo page, the same fight with and without
 // the module when no new parameter is set, and tests/spellkit.spec.js on a page with the test CONTENT.spellkit.
-//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only]
+// Then the scene switch (EG.enterScene, tests/scene.spec.js) on the demo page, the look page with the test atlases and the spellkit page.
+//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit } from './lib/browser.mjs';
 
 const live = (process.argv.find((a) => a.startsWith('--url=')) || '').slice(6);
-const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only');
+const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only'), sceneOnly = process.argv.includes('--scene-only');
 const rep = reporter('unit');
 const srv = live ? null : await serve();
 const url = live || `http://127.0.0.1:${srv.address().port}/index.html`;
@@ -22,7 +23,7 @@ const FRAME = `(() => { EGMist.state.on = false; running = false; time = 12.5; c
   const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(renderer.domElement, 0, 0, 320, 200);
   const d = g.getImageData(0, 0, 320, 200).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) >>> 0; return h; })()`;
 
-if (!spritesOnly && !lookOnly && !kitOnly) {
+if (!spritesOnly && !lookOnly && !kitOnly && !sceneOnly) {
   const page = await openPage(url);
   try {
     rep.ok(await page.waitFor(`typeof atlas !== 'undefined' && !!atlas && !document.querySelector('#go').disabled`), 'page booted and atlas built');
@@ -44,7 +45,7 @@ if (!spritesOnly && !lookOnly && !kitOnly) {
 }
 
 // ---------------------------------------------------------------- pixel sprites
-if (!live && !lookOnly && !kitOnly) {
+if (!live && !lookOnly && !kitOnly && !sceneOnly) {
   // 1. the demo page: kit/sprites.js is never requested, and loading it by hand without CONTENT.sprites changes nothing
   const p = await openPage(url);
   try {
@@ -92,7 +93,7 @@ if (!live && !lookOnly && !kitOnly) {
   }
 }
 // ---------------------------------------------------------------- night look and light (kit/look.js)
-if (!live && !spritesOnly && !kitOnly) {
+if (!live && !spritesOnly && !kitOnly && !sceneOnly) {
   // 1. the demo page: kit/look.js is never requested; loaded by hand with a broken CONTENT.look it stays inert and says why;
   //    loaded with an empty CONTENT.look it is on but the frame is pixel-identical
   const p = await openPage(url);
@@ -151,7 +152,7 @@ const FIGHT = `(() => { requestAnimationFrame = () => 0; clearWorld(); resetTerr
     logic(1 / 60); }
   EG.off('hit', L); let h = 0; for (let i = 0; i < TT.length; i++) h = (h * 31 + TT[i]) >>> 0;
   return { log, terrain: h, next: Math.random(), kills: player.kills, tk: terrainKills }; })()`;
-if (!live && !spritesOnly && !lookOnly) {
+if (!live && !spritesOnly && !lookOnly && !sceneOnly) {
   let demo = null;
   // 1. the demo page: kit/spellkit.js is never requested; the engine's default chain tone; loaded by hand without or with a broken
   //    CONTENT.spellkit the module stays inert; loaded with an empty one it is on and the frame is pixel-identical
@@ -200,6 +201,30 @@ if (!live && !spritesOnly && !lookOnly) {
     rep.ok(results.length >= 40, `spellkit: suite size ${results.length}`);
     rep.ok(r.errors.length === 0, 'spellkit(full): no page errors', r.errors.slice(0, 3));
   } catch (e) { rep.ok(false, 'spellkit(full) runner crashed', e.message); } finally { await r.close(); }
+}
+const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scenes = true;';   // a content pack that asks for kit/scene.js
+// ---------------------------------------------------------------- scene switch (EG.enterScene): demo page, look page with the test atlases, spellkit page
+if (!live && !spritesOnly && !lookOnly && !kitOnly || sceneOnly) {
+  // 1. the demo page (no CONTENT.scenes): kit/scene.js is never requested, there is no EG.enterScene, and the arena edge is the field's
+  const p = await openPage(url);
+  try {
+    await p.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed)`, 60000);
+    const inert = await p.evaluate(`({ asked: [...document.scripts].some((s) => /scene\.js/.test(s.src)) || performance.getEntriesByType('resource').some((r) => /scene\.js/.test(r.name)), api: typeof EG.enterScene, sc: egSc, edge: (() => { const q = { x: 50, z: 0 }; pushOut(q, 0.4); return q.x; })() })`);
+    rep.ok(!inert.asked && inert.api === 'undefined' && inert.sc === null && Math.abs(inert.edge - 42.5) < 1e-9, 'scene: the demo page (no CONTENT.scenes) never loads kit/scene.js, has no EG.enterScene and keeps the 42.5 m arena edge', inert);
+    rep.ok(p.errors.length === 0, 'scene: no page errors on the demo page', p.errors.slice(0, 3));
+  } catch (e) { rep.ok(false, 'scene inert check crashed', e.message); } finally { await p.close(); }
+  // 2. pages that ask for the module: alone, with the night look and test atlases, with the spellkit fixture
+  for (const [mode, init, ready, min] of [['demo', SCENES_INIT, 'true', 17], ['look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady', 18], ['spellkit', SCENES_INIT + spellkitInit(), 'window.EGSpellkit && EGSpellkit.state.on', 18]]) {
+    const q = await openPage(url, { init });
+    try {
+      rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 30000), `scene(${mode}): page booted and kit/scene.js is on`);
+      await q.evaluate(readFileSync(join(ROOT, 'tests', 'scene.spec.js'), 'utf8'));
+      const results = await q.evaluate(`window.__runScene('${mode}')`);
+      for (const x of results) rep.ok(x.ok, `scene(${mode}): ${x.name}`, x.err);
+      rep.ok(results.length >= min, `scene(${mode}): suite size ${results.length}`);
+      rep.ok(q.errors.length === 0, `scene(${mode}): no page errors`, q.errors.slice(0, 3));
+    } catch (e) { rep.ok(false, `scene(${mode}) runner crashed`, e.message); } finally { await q.close(); }
+  }
 }
 srv?.close();
 process.exit(rep.done() ? 1 : 0);

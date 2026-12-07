@@ -305,7 +305,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 擴充腳本介面 window.EG（kit/ 之後載入的 script 用，見 CONTENT-API.md）：法術參數、事件、暫停
 /*H*/ // egCur＝正在處理的那一次施法（tryCast 建的紀錄，傷害乘 mul）；egChainTone＝地形連鎖提示音（內容可換）；EG_ENUM＝字串參數可用的值
 /*H*/ let egCur=null,egN=0;function egChainTone(n){const f=440*Math.pow(1.06,Math.min(n,20));tone(f,f*1.5,.14,'triangle',.12)}const EG_ENUM={pattern:['scatter','arc']};
-/*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd'.split(' ');let egHeld=false;
+/*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd sceneEnter sceneLeave'.split(' ');let egHeld=false;
 /*H*/ // egQ＝施法動作中按下的招式與當時的動作（動作結束那格施放）；egMusicOff＝擴充腳本關掉內建音樂
 /*H*/ let egQ=[],egMusicOff=false;
 /*H*/ // 結局畫面擋輸入、組合鍵不施法、新局歸零、減少閃光（DEVLOG #49）
@@ -341,3 +341,16 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n)},
 /*H*/   clearEffects(){egCur=null;for(const S of [ADD,SMOKE]){S.pool.push(...S.list);S.list.length=0}const k=(L,f)=>{for(const o of L.splice(0)){o.dead=true;f(o)}},r=(m,g)=>{scene.remove(m);(g?egFree:egFreeMat)(m)};
 /*H*/     k(projs,o=>0);k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
+/*H*/ // 換場景的共用部分（EG.enterScene 本身在視需要載入的 kit/scene.js：內容包設了 CONTENT.scenes 才載入）
+/*H*/ // 場景用同一張 88×88 地形網格：進場時記下原場地（地形、擺設、塔、掉落物、主角位置），場地以外的格子換成「場外」，
+/*H*/ // 擺設、塔、地上的小發光點藏起來、不擋路；離場時全部還原。進場與離場都清掉場上的怪與還在飛的招式（劇情的計時留著）。
+/*H*/ const decoG=new THREE.Group();scene.add(decoG);   // 地上的小發光點（kit/world.js 放進來），換場景時一起藏
+/*H*/ let egSc=null;   // 進行中的場景；null＝原場地
+/*H*/ // 場地邊界：沒有場景時是半徑 42.5 的圓（原本的寫法，不看角色半徑）；場景是圓或方框，r＝角色半徑（貼牆不穿牆）
+/*H*/ function egBound(p,r){const S=egSc;
+/*H*/   if(!S){const R=Math.hypot(p.x,p.z);if(R>42.5){p.x*=42.5/R;p.z*=42.5/R}return p}
+/*H*/   r=r||0;if(S.shape==='circle'){const dx=p.x-S.cx,dz=p.z-S.cz,R=Math.hypot(dx,dz),m=Math.max(0,S.r-r);if(R>m&&R>1e-6){p.x=S.cx+dx/R*m;p.z=S.cz+dz/R*m}}
+/*H*/   else{p.x=clamp(p.x,S.x0+r,S.x1-r);p.z=clamp(p.z,S.z0+r,S.z1-r)}return p}
+/*H*/ // 在場地裡（m＝往外多算的距離）；沒有場景時是半徑 42.5＋m 的圓
+/*H*/ function egInside(x,z,m){m=m||0;const S=egSc;if(!S)return Math.hypot(x,z)<=42.5+m;
+/*H*/   if(S.shape==='circle')return Math.hypot(x-S.cx,z-S.cz)<=S.r+m;return x>=S.x0-m&&x<=S.x1+m&&z>=S.z0-m&&z<=S.z1+m}

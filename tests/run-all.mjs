@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { SPRITE_MUTATIONS } from './lib/sprite-mutations.mjs';
 import { LOOK_MUTATIONS } from './lib/look-mutations.mjs';
 import { SPELLKIT_MUTATIONS } from './lib/spellkit-mutations.mjs';
+import { SCENE_MUTATIONS } from './lib/scene-mutations.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -83,6 +84,8 @@ if (!args.includes('--skip-mutation') && !url) {
     // per-cast record, terrain actions, spell extensions and sprite poses (kit/spellkit.js and the engine hooks, DEVLOG timeline #53);
     // each one was also checked alone against the unit pages it names (tests/spellkit-mutations.mjs)
     for (const [needle, repl] of SPELLKIT_MUTATIONS) plant(needle, repl);                                        // 79-
+    // the scene switch (EG.enterScene, kit/world.js and its hooks); each one was also checked alone against the scene pages (tests/scene-mutations.mjs)
+    for (const [needle, repl] of SCENE_MUTATIONS) plant(needle, repl);
     src[codeFiles.find((x) => src[x].includes('function vnoise(x,y){'))] = src[codeFiles.find((x) => src[x].includes('function vnoise(x,y){'))].replace(/tnoise\(/g, 'vnoise(');
     for (const x of codeFiles) writeFileSync(join(dir, x), src[x]);
     const g = join(dir, 'godot', 'main.gd'), gd = readFileSync(g, 'utf8');                // 8. Godot particles lose their scale (P5 bug)

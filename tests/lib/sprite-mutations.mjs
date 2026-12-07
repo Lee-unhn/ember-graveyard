@@ -2,7 +2,7 @@
 export const SPRITE_MUTATIONS = [
   ['an.side ? [an.side, an.mirror]', 'an.side ? [an.side, false]'],                                         // facing left is not mirrored
   ['y1 = ay * h, y0 = (ay - 1) * h', 'y1 = h, y0 = 0'],                                                     // the anchor is ignored: feet float one row up
-  ['pickSet(G.byT[TT[i]], G.H1[i], G.H2[i], time)', 'pickSet(G.byT[TT[i]], Math.random(), G.H2[i], time)'],  // ground variants flicker
+  ['pickSet(s, G.H1[i], G.H2[i], time)', 'pickSet(s, Math.random(), G.H2[i], time)'],  // ground variants flicker
   ['if (done) { free(f.m); fxList.splice(i, 1); continue; }', 'if (done && 0) { free(f.m); fxList.splice(i, 1); continue; }'], // effects never end
   ['Math.max(1, Math.round(innerHeight * dpr / ROWS))', 'Math.max(1, innerHeight * dpr / ROWS)'],          // scale not a whole number
   ['keep.copy(camera.position); snap(camera.position);', 'keep.copy(camera.position);'],                   // camera off the pixel lattice: shimmer

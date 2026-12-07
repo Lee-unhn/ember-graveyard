@@ -73,8 +73,8 @@ const srv = remote ? null : await serve();
 const url = remote || `http://127.0.0.1:${srv.address().port}/index.html`;
 const files = [];
 const HUD_SCENES = ['fight-hud-desktop', 'boss-hud-desktop', 'boss-hud', 'fight-hud', 'blink-hud-desktop', 'blink-hud'];
-const spritesOnly = args.includes('--sprites-only');
-for (const [vp, w, h, only] of spritesOnly ? [] : [['desktop', 1280, 720], ['phone', 375, 667], ['phone-narrow', 320, 568, ['boss-hud']], ['phone-landscape', 667, 375, ['boss-hud']],
+const spritesOnly = args.includes('--sprites-only'), sceneOnly = args.includes('--scene-only');   // --scene-only: only the scene-switch shots
+for (const [vp, w, h, only] of spritesOnly || sceneOnly ? [] : [['desktop', 1280, 720], ['phone', 375, 667], ['phone-narrow', 320, 568, ['boss-hud']], ['phone-landscape', 667, 375, ['boss-hud']],
   ['zoom-200', 640, 400, HUD_SCENES], ['phone-tall', 375, 812, HUD_SCENES], ['phone-wide', 812, 375, HUD_SCENES]]) {
   const page = await openPage(url, { width: w, height: h });
   try {
@@ -127,7 +127,7 @@ const pngRGBA = (buf) => { // minimal PNG reader (8-bit RGB / RGBA, the formats 
   return { w, h, px: (x, y) => [...out.subarray(y * stride + x * bpp, y * stride + x * bpp + 3)] };
 };
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, opts] of [['sprites', {}], ['sprites-lowres', { pixelScreen: { rows: 360 } }]]) {
-  if (remote) break;
+  if (remote || sceneOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init: spriteInit(opts) });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready`, 60000), `${vp}: ${mode}: test atlases loaded`);
@@ -159,7 +159,7 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (con
 }
 // night look (kit/look.js) with the test atlases: the play view with decorations, a lit tower with its halo and no flame, a lava pool glowing
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
-  if (remote) break;
+  if (remote || sceneOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init: lookInit({}, { sprites: {} }) });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady`, 60000), `${vp}: look: test look and atlases loaded`);
@@ -183,7 +183,7 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
 // terrain actions and spell extensions (kit/spellkit.js): the skill bar with the pack's name, label and icon, and the act result
 // with the "terrain assist" row; nothing may overflow at desktop or phone width
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
-  if (remote) break;
+  if (remote || sceneOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init: spellkitInit() });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSpellkit && EGSpellkit.state.on`, 60000), `${vp}: spellkit: test CONTENT.spellkit loaded`);
@@ -202,6 +202,34 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
     const bad2 = []; if (Rr.idx !== 3) bad2.push('assist row at ' + Rr.idx); if (!/3 隻/.test(Rr.text)) bad2.push('text ' + Rr.text); if (!Rr.fits) bad2.push('a row leaves the card'); if (Rr.side) bad2.push('page scrolls sideways'); if (!Rr.btn) bad2.push('next button off screen');
     R.ok(bad2.length === 0, `${vp}: spellkit: the act result lists the terrain assists right after the terrain kills and still fits`, bad2.join('; '));
     R.ok(page.errors.length === 0, `${vp}: spellkit: console errors 0`, page.errors.slice(0, 3).join(' | '));
+  } finally { await page.close(); }
+}
+const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scenes = true;';   // a content pack that asks for kit/scene.js
+// scene switch (EG.enterScene): a round room on the demo page and on the look page with pixel tiles; outside the room the ground is dark,
+// inside it is not, nothing of the field (props, towers) is on screen, and the page does not scroll sideways
+for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, init, ready] of [['scene', SCENES_INIT, 'true'], ['scene-look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && EGLook.state.decorReady']]) {
+  if (remote) break;
+  const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init });
+  try {
+    R.ok(await page.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 60000), `${vp}: ${mode}: page ready`);
+    await page.evaluate(`try{localStorage.clear()}catch(e){};startFree();player.maxhp=player.hp=1e9;for(const e of enemies)e.T=Object.assign({},e.T,{speed:0,dmg:0});
+      EG.enterScene({ name: 'shot', shape: 'circle', r: 7, floor: 'GRASS', paint: [{ t: 'WISP', x: -3, z: 0, r: 1.5 }, { t: 'WATER', x0: 2, z0: -2, x1: 4, z1: 1 }, { t: 'BONE', x: 0, z: 4, r: 1 }], spawn: [0, 1] });
+      spawnEnemy('spider', 3, -4, 1); spawnEnemy('ghost', 4, 2, 1); for (const e of enemies) e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 });
+      window.__fr=0;(function f(){__fr++;requestAnimationFrame(f)})()`);
+    await page.waitFor(`__fr > 8`, 10000);
+    const png = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64');
+    const f = join(OUT, `${vp}-${mode}.png`); writeFileSync(f, png); files.push(f);
+    const S = await page.evaluate(`(() => { const v = new THREE.Vector3(), px = (x, z) => { v.set(x, 0, z).project(camera); const X = Math.round((v.x + 1) / 2 * innerWidth), Y = Math.round((1 - v.y) / 2 * innerHeight), el = Math.abs(v.x) < .95 && Math.abs(v.y) < .95 && document.elementFromPoint(X, Y); return [X, Y, !!el && el.tagName === "CANVAS"]; };   // only ground the page shows (not under a HUD box)
+      const far = (x, z) => enemies.every((e) => Math.hypot(e.pos.x - x, e.pos.z - z) > 3), out = [[-9.5, 1], [9.5, 1], [0, -9.5], [-2.5, -9.4], [2.5, -9.4], [-8, -7]].filter(([x, z]) => far(x, z)).map(([x, z]) => px(x, z)).filter((q) => q[2]), ins = [[0, -2], [-1, 3], [3, 3]].map(([x, z]) => px(x, z)).filter((q) => q[2]);
+      const shown = (o) => { v.set(o.x, 1, o.z).project(camera); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
+      return { out, ins, side: document.scrollingElement.scrollWidth > innerWidth + 1, props: props.filter((p) => p.g && p.g.visible && shown(p)).length, spr: window.EGSprites && EGSprites.propRecs ? EGSprites.propRecs.filter((R) => R.m.visible).length : 0, scene: !!EG.scene() }; })()`);
+    const img = pngRGBA(png), lum = ([x, y]) => { let s = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const [r, g, b] = img.px(x + dx, y + dy); s += .3 * r + .59 * g + .11 * b; } return s / 25; };
+    const lo = S.out.map(lum), hi = S.ins.map(lum), bad = [];
+    if (!S.scene) bad.push('no scene'); if (S.side) bad.push('page scrolls sideways'); if (S.props || S.spr) bad.push(`field props on screen ${S.props} / sprites ${S.spr}`);
+    if (!lo.length || !hi.length) bad.push('sample points off screen'); if (Math.max(...lo) > 14) bad.push('outside not dark: ' + lo.map((x) => x.toFixed(1)).join(','));
+    if (Math.min(...hi) <= Math.max(...lo) + 4) bad.push('room not brighter than outside: ' + hi.map((x) => x.toFixed(1)).join(','));
+    R.ok(bad.length === 0, `${vp}: ${mode}: a round room, dark outside (${lo.map((x) => x.toFixed(0)).join('/')}), lit inside (${hi.map((x) => x.toFixed(0)).join('/')}), no field props`, bad.join('; '));
+    R.ok(page.errors.length === 0, `${vp}: ${mode}: console errors 0`, page.errors.slice(0, 3).join(' | '));
   } finally { await page.close(); }
 }
 srv?.close();

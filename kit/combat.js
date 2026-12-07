@@ -92,7 +92,7 @@ function updateEnemies(dt){
     e.pos.x+=mx*e.T.speed*tm*dt;e.pos.z+=mz*e.T.speed*tm*dt;
     for(let j=0;j<i;j++){const f=list[j];if(!f.alive)continue;const ox=e.pos.x-f.pos.x,oz=e.pos.z-f.pos.z,od=Math.hypot(ox,oz),min=e.radius+f.radius;
       if(od<min&&od>1e-4){const p=(min-od)*.5;e.pos.x+=ox/od*p;e.pos.z+=oz/od*p;f.pos.x-=ox/od*p;f.pos.z-=oz/od*p}}
-    if(!e.T.float)pushOut(e.pos,e.radius);else{const R=Math.hypot(e.pos.x,e.pos.z);if(R>42.5){e.pos.x*=42.5/R;e.pos.z*=42.5/R}}
+    if(!e.T.float)pushOut(e.pos,e.radius);else egBound(e.pos,e.radius)
     const pd=Math.hypot(player.pos.x-e.pos.x,player.pos.z-e.pos.z);if(pd<e.radius+.45&&pd>1e-4){const p=e.radius+.45-pd;e.pos.x-=(player.pos.x-e.pos.x)/pd*p;e.pos.z-=(player.pos.z-e.pos.z)/pd*p}
     if(mx||mz){const ty=Math.atan2(mx,mz);let df=ty-e.rotY;df=Math.atan2(Math.sin(df),Math.cos(df));e.rotY+=df*Math.min(1,dt*10);e.g.rotation.y=e.rotY}
     const sp=(mx||mz)?1:.2;e.ph+=dt*(e.type==='spider'?18:10)*sp;
@@ -106,7 +106,7 @@ function updateEnemies(dt){
 }
 function pushOut(p,r){for(const o of obstacles){if(!o.r)continue;const dx=p.x-o.x,dz=p.z-o.z,d=Math.hypot(dx,dz),m=o.r+r;if(d<m&&d>1e-4){p.x=o.x+dx/d*m;p.z=o.z+dz/d*m}}
   solidPush(p,r);
-  const R=Math.hypot(p.x,p.z);if(R>42.5){p.x*=42.5/R;p.z*=42.5/R}}
+  egBound(p,r)}
 
 /* ---------- 投射物 ---------- */
 const projs=[];
@@ -155,7 +155,7 @@ function updateProjs(dt){
         for(let k=0;k<6;k++){const d=randUnit();ADD.emit({x:g.x,y:.1,z:g.z,vx:d.x*3,vy:Math.abs(d.y)*3,vz:d.z*3,kind:3,fm:2,frame:0,life:.3,s0:.15,s1:.03,grav:10,r:.6,g:.85,b:1,a0:1,a1:0})}});
     }
     let hit=null;for(const e of enemies){if(e.alive&&Math.hypot(e.pos.x-p.pos.x,e.pos.z-p.pos.z)<e.radius+.45){hit=e;break}}
-    if(hit||p.life<=0||Math.hypot(p.pos.x,p.pos.z)>44){p.dead=true;projs.splice(i,1);egCur=p.c;
+    if(hit||p.life<=0||!egInside(p.pos.x,p.pos.z,1.5)){p.dead=true;projs.splice(i,1);egCur=p.c;
       if(p.kind==='fire'){const F=spellP('fire');explode(p.pos,1);aoe(p.pos,F.radius,F.damage*fireMul(),'fire',0,'fire');terrainBlast(p.pos,1.6,'fire');damageProps(p.pos,1.8,1,'fire')}
       else{zapBurst(p.pos);sfx.zap();terrainBlast(p.pos,.9,'bolt');if(hit){const B=spellP('bolt');dealDamage(hit,B.damage*spellMul(),'bolt','bolt');if(tierOf('bolt'))chain(hit,new Set([hit]),B.bounces,B.damage*spellMul()*B.firstHop);else aoe(hit.pos,1.6,14*spellMul(),'bolt',hit,'boltSplash')}}
       egCur=null}
