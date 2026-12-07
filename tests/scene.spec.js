@@ -14,7 +14,7 @@ window.__runScene = async (mode) => {
   const fresh = () => {
     while (dlg) endDialog();
     for (const k in keys) keys[k] = false; lmb = false;
-    clearWorld(); resetTerrain(); running = true; paused = false;
+    clearWorld(); resetTerrain(); running = true; paused = false; waveTimer = 1e9;   // no free-play wave in the middle of a test (DEVLOG #155)
     Object.assign(story, { on: false, phase: 'idle', act: 0, unlocked: new Set(['fire', 'bolt', 'meteor', 'blood']), tier: { fire: 1 }, seen: new Set(), boss: null });
     player.pos.set(0, 0, 0); player.maxhp = player.hp = 1e6; player.alive = true; player.cast = null; player.face = 0;
     for (const T of TOWERS) { T.lit = false; T.acc = {}; T.beam.visible = false; }
