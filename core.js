@@ -340,7 +340,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/     for(const n in KB)if(KB[n]===c){const d=KB_DEFAULT[n]===c?'':KB_DEFAULT[n];egW(`reserveKey: ${c} was bound to ${n}, now ${d||'unbound'}`);KB[n]=d}window.EGControls&&EGControls.redrawKeys()},
 /*H*/   reduceFlashing(on){return egFlashOff=!!on},flashingReduced:()=>egFlashOff,
 /*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n);egVR=mulberry32(n==null?_sysRandom()*4294967296>>>0:(n^0x9e3779b9)>>>0)},
-  visualRandom(on){if(on!==undefined)egVRon=!!on;return egVRon},withVisualRandom(f){return egVis(f,1)()},
+/*H*/   visualRandom(on){if(on!==undefined)egVRon=!!on;return egVRon},withVisualRandom(f){return egVis(f,1)()},
 /*H*/   clearEffects(){egCur=null;for(const S of [ADD,SMOKE]){S.pool.push(...S.list);S.list.length=0}const k=(L,f)=>{for(const o of L.splice(0)){o.dead=true;f(o)}},r=(m,g)=>{scene.remove(m);(g?egFree:egFreeMat)(m)};
 /*H*/     k(projs,o=>egPE(o,0,'clear'));k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
 /*H*/ // 換場景的共用部分（EG.enterScene 本身在視需要載入的 kit/scene.js：內容包設了 CONTENT.scenes 才載入）
