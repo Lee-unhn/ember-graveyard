@@ -42,6 +42,7 @@ if(!window.CONTENT)throw new Error('CONTENT 未載入：請先載入 content/<�
 /*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies'],(k,v,w)=>{if(typeof v!=='boolean')W(w,B)});
 /*H*/   if(C.blink!==undefined&&typeof C.blink!=='boolean'&&!isObj(C.blink))W('CONTENT.blink','true、false，或閃現參數的物件');
 /*H*/   if(isObj(C.text)&&C.text.loadTips!==undefined&&!lst(C.text.loadTips))W('CONTENT.text.loadTips','非空的字串陣列');
+/*H*/   if(isObj(C.text)&&C.text.deathTips!==undefined&&!(isObj(C.text.deathTips)&&Object.values(C.text.deathTips).every(str)))W('CONTENT.text.deathTips','物件：{ 死因: 提示字串 }');
 /*H*/   if(bad.length)throw new Error('CONTENT 不完整：'+bad.join('；'));
 /*H*/   for(const k of ['speakers','portraits','dialog'])if(!isObj(C[k])){cwarn('CONTENT.'+k+' 沒有給：'+(k==='dialog'?'所有對白略過':k==='speakers'?'說話者名字留空':'頭像留空'));C[k]={}}
 /*H*/   for(const [id,sp] of Object.entries(C.speakers)){const s=isObj(sp)?sp:(C.speakers[id]={});if(typeof s.n!=='string')s.n='';if(typeof s.c!=='string')s.c='#ffffff';if(!num(s.pitch))s.pitch=1;if(!num(s.rate))s.rate=1}
@@ -354,3 +355,5 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 在場地裡（m＝往外多算的距離）；沒有場景時是半徑 42.5＋m 的圓
 /*H*/ function egInside(x,z,m){m=m||0;const S=egSc;if(!S)return Math.hypot(x,z)<=42.5+m;
 /*H*/   if(S.shape==='circle')return Math.hypot(x-S.cx,z-S.cz)<=S.r+m;return x>=S.x0-m&&x<=S.x1+m&&z>=S.z0-m&&z<=S.z1+m}
+/*H*/ // 內容包的死亡提示：CONTENT.text.deathTips＝{ 死因: 提示 }，和引擎的三句合併（同一個死因用內容的）
+/*H*/ function egTips(){const T=CONTENT.text&&CONTENT.text.deathTips;return T&&typeof T==='object'?T:{}}
