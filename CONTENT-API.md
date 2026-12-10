@@ -658,6 +658,10 @@ addEventListener('pointerdown', () => { const bus = EG.musicBus(); if (bus && !w
 
 每個監聽函式各自包在 `try`／`catch` 裡：丟出例外只會 `console.warn` 一行，後面的監聽函式照跑，遊戲這一格照常走完。
 
+### 怪物個體的外觀（`EG.enemyLook`）
+
+`EG.enemyLook(怪, { scale, tint })`：只改這一隻怪的樣子（例：加強過的怪大一點、偏紅）。`scale` 大於 0，乘在原本大小上（`CONTENT.monsters` 的縮放之後再乘）；`tint` 是 `[r, g, b]`（每個 0–4，1＝不變）或 `0xrrggbb`，乘在顏色上；只給其中一個時另一個維持。傳 `null` 還原。3D 模型：把模型包進一層群組來縮放（受擊抖動、倒下壓扁仍在外層照舊）、乘在這隻怪自己的材質顏色上（還原時回到原本的顏色）；像素圖：圖的寬高乘 `scale`、影子跟著放大，頂點色乘 `tint`（受擊變亮照舊疊在上面）。碰撞半徑、位置、判定都不變。怪物物件從事件拿（例：`hit` 的 `target`、`enemyAttack` 的 `enemy`）；不是場上的怪或數值不對時回傳 `false` 並 `console.warn` 一行。
+
 ### 閃現（選用的第五個基本動作）
 
 動作遊戲常用的短距離瞬移，引擎內建、**預設關閉**：示範版不開，畫面、按鍵、說明頁都和以前一樣。
