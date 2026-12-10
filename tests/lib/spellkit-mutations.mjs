@@ -68,7 +68,7 @@ export const SPELLKIT_MUTATIONS = [
   ['g.mat.opacity = Math.min(1, g.s * k) * (egFlashOff ? 0.3 : 1);', 'g.mat.opacity = Math.min(1, g.s * k);', 'spellkit'],                   // glow ignores reduced flashing
   ["wrap('refreshSkillLabels', (f0) => function () { const r = f0.apply(this, arguments); labels(); return r; });", '', 'spellkit'],       // the engine relabel wipes the pack label
   ["if (nEl) nEl.textContent = typeof cur.name === 'string' ? cur.name : base[id].name;", "if (nEl && typeof cur.name === 'string') nEl.textContent = cur.name;", 'spellkit'], // null does not restore the name
-  ['for (const p of skProjs.splice(0)) p.dead = true;', '', 'spellkit'],                                                                   // clearEffects leaves special projectiles
+  ["for (const p of skProjs.splice(0)) { p.dead = true; egPE(p, 0, 'clear'); }", '', 'spellkit'],                                                                   // clearEffects leaves special projectiles
   ["pos(v.ember, C + '.ember');", '', 'spellkit'],                                                                                          // a bad ember time passes validation
   // sprite poses
   ["s.pose && C.an['pose:' + s.pose] ? 'pose:' + s.pose :", '', 'sprites'],                                                                // poses never shown
