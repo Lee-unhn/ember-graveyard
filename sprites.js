@@ -12,8 +12,9 @@
   const state = { active: false, ready: false, atlases: 0, actors: 0, props: 0, fx: 0, fxPeak: 0, tiles: false, lowRes: false, scale: 1, w: 0, h: 0, rows: 0, step: [0, 0], failed: [] };
   const ACTORS = ['player', 'spider', 'lizard', 'ghost', 'lord'], ANIMS = ['idle', 'walk', 'cast', 'hurt', 'die'], DIRS = ['down', 'up', 'side', 'left', 'right'];
   const PROPS = { tomb: ['up', 'fallen'], tree: ['up', 'burning', 'burnt'], sarc: ['up', 'broken'], tower: ['unlit', 'lit'] };
-  const FX = { fireball: 1.2, orb: 1.2, explosion: 3, zap: 2, chain: .7, meteor: 2, impact: 5, ring: 1, hit: 1 }; // effect -> default size (world units)
-  const FOLLOW = ['fireball', 'orb', 'meteor', 'ring'];                                                         // these loop while their object lives
+  const FX = { fireball: 1.2, orb: 1.2, explosion: 3, zap: 2, chain: .7, meteor: 2, impact: 5, ring: 1, hit: 1,  // effect -> default size (world units)
+    blinkFrom: 2, blinkTo: 2, blinkPath: .8, death: 1.5, pickup: 1.2, bloodBolt: .8 };                            // custom:<name> keys: 1, played by EG.fx
+  const FOLLOW = ['fireball', 'orb', 'meteor', 'ring', 'bloodBolt'], CUSTOM = /^custom:[A-Za-z0-9_-]+$/;         // these loop while their object lives (so does any effect EG.fx follows)
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), num = (v) => typeof v === 'number' && isFinite(v);
   const warn = (m) => { if (typeof cwarn === 'function') cwarn(m); else console.warn('[content] ' + m); };
 
@@ -56,7 +57,7 @@
         if (!setOk(s)) W(w + '.tiles.' + k, '地磚清單（每格依座標固定挑一塊）或 { frames, fps } 動畫'); }
       for (const b of ['detail', 'glow']) if (g[b] !== undefined && typeof g[b] !== 'boolean') W(w + '.' + b, ' true 或 false'); }
     if (obj(v.fx, C + '.fx')) for (const [k, f] of Object.entries(v.fx)) { const w = C + '.fx.' + k;
-      if (!(k in FX)) { warn(w + ' 不是可用的特效（' + Object.keys(FX).join('、') + '），略過'); continue; }
+      if (!(k in FX) && !CUSTOM.test(k)) { warn(w + ' 不是可用的特效（' + Object.keys(FX).join('、') + '，或 custom:名字），略過'); continue; }
       if (!obj(f, w)) continue; atl(f, w); keys(f, ['atlas', 'frames', 'fps', 'size', 'blend', 'particles', 'dim', 'face'], w);
       if (f.dim !== undefined && !(num(f.dim) && f.dim >= 0 && f.dim <= 1)) W(w + '.dim', ' 0 到 1 的數字'); if (f.face !== undefined && f.face !== 'flip' && f.face !== 'turn') W(w + '.face', ' "flip" 或 "turn"');
       if (!listOk(f.frames)) W(w + '.frames', '格子清單'); pos(f.fps, w + '.fps'); pos(f.size, w + '.size');
@@ -331,10 +332,10 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   const fxCfg = {}, fxList = [];
   function buildFx() {
     for (const [k, f] of Object.entries(isObj(SP.fx) ? SP.fx : {})) {
-      const at = A[f.atlas]; if (!(k in FX) || !at) continue;
+      const at = A[f.atlas]; if (!(k in FX) && !CUSTOM.test(k) || !at) continue;
       const c = cells(f.frames, at, 'CONTENT.sprites.fx.' + k + '.frames'); if (!c.length) continue;
       const blend = f.blend || at.meta.blend || 'add';
-      fxCfg[k] = { at, cells: c, fps: f.fps || 12, size: f.size || FX[k], loop: FOLLOW.includes(k), particles: f.particles === true, mat: mat(at, false, blend === 'alpha' ? 'alpha' : 'add'),
+      fxCfg[k] = { at, cells: c, fps: f.fps || 12, size: f.size || FX[k] || 1, loop: FOLLOW.includes(k), particles: f.particles === true, mat: mat(at, false, blend === 'alpha' ? 'alpha' : 'add'),
         dim: f.dim ?? (blend === 'alpha' ? 1 : .3), face: f.face || '' };   // dim: colour while flashing is reduced; face: turn with the direction of travel
     }
   }
@@ -371,7 +372,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       const f = fxList[i], C = f.C, n = C.cells.length; f.t += dt;
       const k = Math.floor(f.t * C.fps), done = f.follow ? f.follow.dead : k >= n;
       if (done) { free(f.m); fxList.splice(i, 1); continue; }
-      f.cell = C.cells[C.loop ? k % n : Math.min(n - 1, k)]; placeFx(f); shade(f);
+      f.cell = C.cells[C.loop || f.follow ? k % n : Math.min(n - 1, k)]; placeFx(f); shade(f);
     }
     state.fx = fxList.length;
   }
@@ -405,6 +406,14 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       if (has('meteor')) for (const r of rocks) r.mesh.visible = false;
     });
     if (fxCfg.ring) wrap('startBlood', (o, a) => { o.apply(null, a); const r = rites[rites.length - 1]; if (!fxCfg.ring.particles) r.mesh.visible = false; spawn('ring', { follow: r, ground: r.mesh }); });
+    // blink ends and path, a monster falling, loot picked up, the blood rite's bolts (each while it flies)
+    const at1 = (x, z, y = 1) => new T.Vector3(x, y, z);
+    EG.on('blink', (b) => { spawn('blinkFrom', { pos: at1(b.from.x, b.from.z) }); spawn('blinkTo', { pos: at1(b.to.x, b.to.z) }); spawn('blinkPath', { beam: [at1(b.from.x, b.from.z), at1(b.to.x, b.to.z)] }); });
+    EG.on('pickup', (p) => spawn('pickup', { pos: at1(p.x, p.z, .5) }));
+    if (fxCfg.death) { wrap('killEnemy', (o, a) => { const e = a[0], was = !!e && e.alive; const r = quiet(has('death'), () => o.apply(null, a)); if (was && !e.alive) spawn('death', { pos: at1(e.pos.x, e.pos.z, .5) }); return r; });
+      wrap('dropLoot', (o, a) => quiet(false, () => o.apply(null, a))); }   // the death flipbook replaces the death burst; dropped loot keeps its sparkle
+    if (fxCfg.bloodBolt) wrap('updateRites', (o, a) => { const r = quiet(has('bloodBolt') || muted, () => o.apply(null, a));
+      for (const R of rites) for (const b of R.bolts) if (!b.egFx && !b.dead) { b.egFx = 1; spawn('bloodBolt', { follow: b }); } return r; });
     if (fxCfg.hit) wrap('dealDamage', (o, a) => { const e = a[0], was = !!e && e.alive; o.apply(null, a); if (was) spawn('hit', { pos: v3.set(e.pos.x, e.T.float ? 1.6 : .8, e.pos.z) }); });
   }
 
@@ -446,6 +455,14 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const M = (R.cfg.at || {}).meta, c = R.cell;
     return { anim: R.anim || R.name, dir: R.dir, cell: c, row: M ? Math.floor(c / M.cols) : -1, col: M ? c % M.cols : -1, flip: !!R.flip, visible: R.m.visible, x: R.m.position.x, y: R.m.position.y, z: R.m.position.z, w: R.w, h: R.h, mesh: R.m };
   }
-  if (state.active) EG.pose = pose;
-  window.EGSprites = { state, validate, debug, snap, actorCfg, fxCfg, fxList, propRecs, ground: G, tileFor: (i) => (G.on ? tileFor(i) : -1), shown: (i) => (G.on ? G.shown[i] : -1), pool, update, pose };
+  // EG.fx(key, { pos | follow | from + to, scale, tint }): play a flipbook of CONTENT.sprites.fx (an engine key or custom:<name>) at a point
+  // ({ x, y, z } or [x, y, z]), on an object with .pos (looped until its .dead), or stretched from one point to another
+  const vec = (p) => (Array.isArray(p) ? new T.Vector3(p[0], p[1], p[2]) : new T.Vector3(p.x, p.y || 0, p.z));
+  function fx(key, o = {}) {
+    if (!fxCfg[key]) { warn('EG.fx：CONTENT.sprites.fx 沒有 ' + key + '（或圖集讀不到），略過'); return null; }
+    const q = { scale: o.scale, tint: o.tint }; if (o.follow && o.follow.pos) q.follow = o.follow; else if (o.from && o.to) q.beam = [vec(o.from), vec(o.to)]; else if (o.pos) q.pos = vec(o.pos); else return null;
+    return spawn(key, q);
+  }
+  if (state.active) { EG.pose = pose; EG.fx = fx; }
+  window.EGSprites = { state, validate, debug, snap, actorCfg, fxCfg, fxList, propRecs, ground: G, tileFor: (i) => (G.on ? tileFor(i) : -1), shown: (i) => (G.on ? G.shown[i] : -1), pool, update, pose, fx };
 })();
