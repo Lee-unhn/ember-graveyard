@@ -39,7 +39,7 @@ if(!window.CONTENT)throw new Error('CONTENT 未載入：請先載入 content/<�
 /*H*/   objChk(C.combat,'CONTENT.combat',['critChance','critMul','meteorSizeDamage','aoeJitter','meteorSizeRadius','gearDamage','sarcSpawn'],(k,v,w)=>{
 /*H*/     if(k==='sarcSpawn'){if(v!=='mix'&&!(lst(v)&&v.every(x=>['spider','lizard','ghost'].includes(x))))W(w,'"mix"，或 spider／lizard／ghost 組成的非空陣列')}else if(['meteorSizeDamage','aoeJitter','meteorSizeRadius','gearDamage'].includes(k)&&typeof v!=='boolean')W(w,B)});
 /*H*/   objChk(C.loot,'CONTENT.loot',['names','prefixes'],(k,v,w)=>{if(k==='prefixes'){if(!lst(v))W(w,'非空的字串陣列')}else objChk(v,w,['staff','helm','armor','gloves','boots','ring','amulet','lantern'],(k2,v2,w2)=>{if(!lst(v2))W(w2,'非空的字串陣列')})});
-/*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies'],(k,v,w)=>{if(typeof v!=='boolean')W(w,B)});
+/*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies','visualRandom'],(k,v,w)=>{if(typeof v!=='boolean')W(w,B)});
 /*H*/   if(C.blink!==undefined&&typeof C.blink!=='boolean'&&!isObj(C.blink))W('CONTENT.blink','true、false，或閃現參數的物件');
 /*H*/   if(isObj(C.text)&&C.text.loadTips!==undefined&&!lst(C.text.loadTips))W('CONTENT.text.loadTips','非空的字串陣列');
 /*H*/   if(isObj(C.text)&&C.text.deathTips!==undefined&&!(isObj(C.text.deathTips)&&Object.values(C.text.deathTips).every(str)))W('CONTENT.text.deathTips','物件：{ 死因: 提示字串 }');
@@ -339,7 +339,8 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   reserveKey(c,l){if(typeof c!=='string'||!c)return egW('reserveKey: not a key code: '+c);EG_RK[c]=String(l||c);
 /*H*/     for(const n in KB)if(KB[n]===c){const d=KB_DEFAULT[n]===c?'':KB_DEFAULT[n];egW(`reserveKey: ${c} was bound to ${n}, now ${d||'unbound'}`);KB[n]=d}window.EGControls&&EGControls.redrawKeys()},
 /*H*/   reduceFlashing(on){return egFlashOff=!!on},flashingReduced:()=>egFlashOff,
-/*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n)},
+/*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n);egVR=mulberry32(n==null?_sysRandom()*4294967296>>>0:(n^0x9e3779b9)>>>0)},
+  visualRandom(on){if(on!==undefined)egVRon=!!on;return egVRon},withVisualRandom(f){return egVis(f,1)()},
 /*H*/   clearEffects(){egCur=null;for(const S of [ADD,SMOKE]){S.pool.push(...S.list);S.list.length=0}const k=(L,f)=>{for(const o of L.splice(0)){o.dead=true;f(o)}},r=(m,g)=>{scene.remove(m);(g?egFree:egFreeMat)(m)};
 /*H*/     k(projs,o=>egPE(o,0,'clear'));k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
 /*H*/ // 換場景的共用部分（EG.enterScene 本身在視需要載入的 kit/scene.js：內容包設了 CONTENT.scenes 才載入）
@@ -370,3 +371,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   if(!e.egIn){const g=new THREE.Group();for(const k of [...e.g.children])g.add(k);e.g.add(g);e.egIn=g}e.egIn.scale.setScalar(L.scale);
 /*H*/   for(const m of e.mats){const u=m.userData;if(!u.c0)u.c0=m.color.clone();m.color.copy(u.c0).multiply(new THREE.Color(L.tint[0],L.tint[1],L.tint[2]))}return true}
 /*H*/ EG.enemyLook=egLookE;
+/*H*/ // 畫面專用的亂數：開了以後（CONTENT.render.visualRandom: true，或 EG.visualRandom(true)），每格的畫面更新 visuals、粒子 emit、爆炸、雷球火花、電弧、
+/*H*/ // 火球的火芯與尾焰改抽自己的亂數 egVR，粒子密度、演出多寡不再改變遊戲用的亂數序列；EG.seed(n) 同時重設它。沒開時照舊抽遊戲的亂數（kit/boot.js 包上）
+/*H*/ let egVRon=false,egVR=null;
+/*H*/ function egVis(f,force){const w=function(){if(!egVRon&&!force)return f.apply(this,arguments);const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}};return Object.assign(w,f)}
