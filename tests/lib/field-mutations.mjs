@@ -72,4 +72,9 @@ export const FIELD_MUTATIONS = [
   ['      if (BD.mist) bandMist();', '', 'look'],                                                                                           // the mist stays smooth
   ['R = px / 2, K = BD.halo || 4;', 'R = px / 2, K = 4;', 'look'],                                                                          // the halo keeps 4 steps
   ["unit(v.bands.dither, w + '.dither');", '', 'look'],                                                                                     // dither 2 accepted
+  // 8. ground.edges
+  ['paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y);', 'paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N);', 'set'],   // hard square sides
+  ['for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN])', 'for (const j of [i])', 'set'],              // neighbours keep stale sides
+  ['if (th >= .5 * (1 - (d + .5) / w)) continue;', 'if (th >= .5) continue;', 'set'],                                                      // no fall-off: the whole strip dithers evenly
+  ['const th = mk < 0 ? (BAYER', 'const th = true ? (BAYER', 'set'],                                                                       // the mask is ignored
 ];

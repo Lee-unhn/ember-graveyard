@@ -139,9 +139,29 @@ window.__runFields = async (mode) => {
     const seen = new Set(); for (let z = 0; z < 8; z += 2) for (let x = 0; x < 8; x += 2) { const i = (gz0 + z) * GN + gx0 + x, c = G.shown[i]; seen.add(c);
       ok([1, GN, GN + 1].every((d) => G.shown[i + d] === c), 'block ' + x + ',' + z + ' shares one tile'); }
     ok(seen.size > 1, 'blocks differ among themselves (both grass variants used)');
-    const at = G.at, cell = G.shown[gz0 * GN + gx0], sx = (cell % at.meta.cols) * 16, sy = Math.floor(cell / at.meta.cols) * 16, Y0 = (GN - 1 - gz0) * 8; let diff = 0;
-    for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const s = ((sy + r) * at.W + sx + k) * 4, d = ((Y0 + 7 - r) * G.TS + gx0 * 8 + k) * 4; for (let c = 0; c < 4; c++) if (at.px[s + c] !== G.data[d + c]) diff++; }
+    const bx = gx0 + 2, bz = gz0 + 2;   // a block inside the grass, so no side blends with another terrain (item 8)
+    const at = G.at, cell = G.shown[bz * GN + bx], sx = (cell % at.meta.cols) * 16, sy = Math.floor(cell / at.meta.cols) * 16, Y0 = (GN - 1 - bz) * 8; let diff = 0;
+    for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const s = ((sy + r) * at.W + sx + k) * 4, d = ((Y0 + 7 - r) * G.TS + bx * 8 + k) * 4; for (let c = 0; c < 4; c++) if (at.px[s + c] !== G.data[d + c]) diff++; }
     eq(diff, 0, 'the block shows the whole tile, top left at the north-west cell, unscaled'); fresh();
+  }, 'set');
+
+  // ---------------------------------------------------------------- 8. ground.edges: dithered sides between two terrain types
+  test('ground edges: near a side with another terrain the tiles dither into each other within width pixels; same terrain and the outside stay hard', () => {
+    fresh(); const G = EGSprites.ground, E = G.edges, n = G.S, at = G.at; eq(E.w, 3, 'width 3'); eq(E.mask, -1, 'Bayer pattern');
+    const x0 = 20, z0 = 20; for (let z = 0; z < 10; z++) for (let x = 0; x < 10; x++) setT((z0 + z) * GN + x0 + x, z >= 2 && z < 8 && x >= 2 && x < 8 ? TER.PAVE : TER.SOIL); setT((z0 + 4) * GN + x0 + 9, TER.VOID); vis(1);
+    const pix = (gx, gz, k, r) => { const o = (((GN - 1 - gz) * n + n - 1 - r) * G.TS + gx * n + k) * 4; return G.data.slice(o, o + 3).join(); };
+    const tileCol = (c) => { const M = at.meta, o = ((Math.floor(c / M.cols) * M.size + 8) * at.W + (c % M.cols) * M.size + 8) * 4; return at.px.slice(o, o + 3).join(); };
+    const soil = tileCol(G.shown[z0 * GN + x0]), pave = tileCol(G.shown[(z0 + 4) * GN + x0 + 4]), voidC = TP[TER.VOID].col.slice(0, 3).join();
+    const count = (gx, gz, k, c) => { let m = 0; for (let r = 0; r < n; r++) if (pix(gx, gz, k, r) === c) m++; return m; };
+    const set = () => { const a = count(x0 + 2, z0 + 4, 0, soil), b = count(x0 + 1, z0 + 4, n - 1, pave); ok(a > 0 && a < n, 'pave cell, west column: some soil (' + a + ')'); ok(b > 0 && b < n, 'soil cell, east column: some pave (' + b + ')');
+      eq(count(x0 + 2, z0 + 4, 2, soil), 0, 'column 2: chance 1/12 falls under every Bayer threshold of that column (fall-off)');
+      for (let k = 3; k < n - 3; k++) eq(count(x0 + 2, z0 + 4, k, soil), 0, 'column ' + k + ' (>= width in): no soil'); return [a, b]; };
+    const [a1, b1] = set(); let inner = 0; for (let k = 0; k < n; k++) inner += count(x0 + 4, z0 + 4, k, soil); eq(inner, 0, 'a pave cell among pave: no soil');
+    eq(count(x0 + 8, z0 + 4, n - 1, voidC), 0, 'nothing blends in from the outside (VOID)');
+    setT((z0 + 4) * GN + x0 + 2, TER.SOIL); vis(1); eq(count(x0 + 3, z0 + 4, 0, soil) > 0, true, 'a cell that changes repaints its neighbours\' sides'); setT((z0 + 4) * GN + x0 + 2, TER.PAVE); vis(1);
+    const m0 = E.mask; try { E.mask = 15; G.shown.fill(-1); vis(1);   // tile 15 is black: threshold 0, the whole strip takes the neighbour
+      for (let k = 0; k < 3; k++) eq(count(x0 + 2, z0 + 4, k, soil), n - 2 * k, 'mask: column ' + k + ' all soil but the corners'); eq(count(x0 + 2, z0 + 4, 3, soil), 0, 'mask: none past width'); }
+    finally { E.mask = m0; G.shown.fill(-1); vis(1); } fresh(); void a1; void b1;
   }, 'set');
 
   // ---------------------------------------------------------------- 7. props.<kind>.order: the n-th prop takes the n-th cell

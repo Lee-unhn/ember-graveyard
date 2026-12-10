@@ -23,6 +23,7 @@
       blinkPath: { atlas: 'fx', frames: [[1, 1]], fps: 10 }, death: { atlas: 'fx', frames: [[0, 3], [0, 2]], fps: 8 }, pickup: { atlas: 'fx', frames: [[1, 2]], fps: 6 },
       bloodBolt: { atlas: 'fx', frames: [[1, 0], [1, 3]], fps: 12 }, 'custom:spark': { atlas: 'fx', frames: [[0, 0], [0, 1], [0, 2]], fps: 10, size: 2 } });
     SP.ground.span = 2;                                                                                                       // 6. one 16-pixel tile over 2 x 2 cells
+    SP.ground.edges = { width: 3 };                                                                                           // 8. dithered sides between terrain types
     SP.props.tower = { atlas: 'props', order: true, unlit: [[1, 3], [0, 0], [0, 3], [1, 1]], lit: { variants: [[[1, 4], [1, 5]], [[0, 4], [0, 5]], [[0, 1]], [[1, 2]]], fps: 4 } };
   }
 })();
