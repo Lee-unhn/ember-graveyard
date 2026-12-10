@@ -306,7 +306,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 擴充腳本介面 window.EG（kit/ 之後載入的 script 用，見 CONTENT-API.md）：法術參數、事件、暫停
 /*H*/ // egCur＝正在處理的那一次施法（tryCast 建的紀錄，傷害乘 mul）；egChainTone＝地形連鎖提示音（內容可換）；EG_ENUM＝字串參數可用的值
 /*H*/ let egCur=null,egN=0;function egChainTone(n){const f=440*Math.pow(1.06,Math.min(n,20));tone(f,f*1.5,.14,'triangle',.12)}const EG_ENUM={pattern:['scatter','arc']};
-/*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd sceneEnter sceneLeave'.split(' ');let egHeld=false;
+/*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd sceneEnter sceneLeave projSpawn projEnd enemyAttack pickup'.split(' ');let egHeld=false;
 /*H*/ // egQ＝施法動作中按下的招式與當時的動作（動作結束那格施放）；egMusicOff＝擴充腳本關掉內建音樂
 /*H*/ let egQ=[],egMusicOff=false;
 /*H*/ // 結局畫面擋輸入、組合鍵不施法、新局歸零、減少閃光（DEVLOG #49）
@@ -341,7 +341,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   reduceFlashing(on){return egFlashOff=!!on},flashingReduced:()=>egFlashOff,
 /*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n)},
 /*H*/   clearEffects(){egCur=null;for(const S of [ADD,SMOKE]){S.pool.push(...S.list);S.list.length=0}const k=(L,f)=>{for(const o of L.splice(0)){o.dead=true;f(o)}},r=(m,g)=>{scene.remove(m);(g?egFree:egFreeMat)(m)};
-/*H*/     k(projs,o=>0);k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
+/*H*/     k(projs,o=>egPE(o,0,'clear'));k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
 /*H*/ // 換場景的共用部分（EG.enterScene 本身在視需要載入的 kit/scene.js：內容包設了 CONTENT.scenes 才載入）
 /*H*/ // 場景用同一張 88×88 地形網格：進場時記下原場地（地形、擺設、塔、掉落物、主角位置），場地以外的格子換成「場外」，
 /*H*/ // 擺設、塔、地上的小發光點藏起來、不擋路；離場時全部還原。進場與離場都清掉場上的怪與還在飛的招式（劇情的計時留著）。
@@ -357,3 +357,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   if(S.shape==='circle')return Math.hypot(x-S.cx,z-S.cz)<=S.r+m;return x>=S.x0-m&&x<=S.x1+m&&z>=S.z0-m&&z<=S.z1+m}
 /*H*/ // 內容包的死亡提示：CONTENT.text.deathTips＝{ 死因: 提示 }，和引擎的三句合併（同一個死因用內容的）
 /*H*/ function egTips(){const T=CONTENT.text&&CONTENT.text.deathTips;return T&&typeof T==='object'?T:{}}
+/*H*/ // 投射物出生與消失：事件 projSpawn { proj, kind, cast }、projEnd { proj, kind, cast, why, x, z }；why＝hit（碰到怪）、expire（飛完）、wall（出了場地）、
+/*H*/ // detonate（kit/spellkit.js 自己帶著飛的那顆引爆）、clear（清空特效、新的一局）；同一顆只報一次消失。沒人聽時什麼都不做
+/*H*/ function egProj(p){egEmit('projSpawn',{proj:p,kind:p.kind,cast:p.c||null})}
+/*H*/ function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;egEmit('projEnd',{proj:p,kind:p.kind,cast:p.c||null,why:w||(hit?'hit':p.life<=0?'expire':'wall'),x:p.pos.x,z:p.pos.z})}
