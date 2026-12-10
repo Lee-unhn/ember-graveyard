@@ -29,9 +29,9 @@ const MAX_BYTES = 150 * 1024;
 // (kit/spellkit.js only when a content pack sets CONTENT.spellkit; about 230 B; DEVLOG #53)
 // raised by 2 KB for the scene switch hooks every page carries (the arena edge read through egBound/egInside, the outside-a-scene terrain type,
 // props and towers a scene put away, the ground-light group, the fourth loader line for kit/scene.js; about 1.7 KB; DEVLOG #54)
-// raised by 9 KB for the engine fields a downstream content pack asked for (death tips, monster attack / projectile / pickup events, a monster's own scale, tint
+// raised by 10 KB for the engine fields a downstream content pack asked for (death tips, monster attack / projectile / pickup events, a monster's own scale, tint
 // and short jolts, sound routes, the screen's own random numbers, the ground glow fading in; DEVLOG #55)
-const MAX_CODE_BYTES = 214 * 1024 + 768 + 384 + 1024 + 2048 + 9 * 1024;
+const MAX_CODE_BYTES = 214 * 1024 + 768 + 384 + 1024 + 2048 + 10 * 1024;
 // engine modules that index.html does not load (kit/*.js fetched on demand by another kit file: kit/sprites.js, kit/look.js): each compiles, together at most 72 KB
 // (40 KB until DEVLOG #52 added kit/look.js, about 26 KB; a page that sets neither CONTENT.sprites nor CONTENT.look downloads none of it)
 // raised to 120 KB for kit/spellkit.js (terrain actions, spell parameters, monster states, events; DEVLOG #53)

@@ -368,7 +368,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   const L=e.egLook||{scale:1,tint:[1,1,1]},t=o&&(typeof o.tint==='number'?[o.tint>>16&255,o.tint>>8&255,o.tint&255].map(x=>x/255):o.tint);
 /*H*/   if(o&&o.scale!==undefined&&!(typeof o.scale==='number'&&o.scale>0&&isFinite(o.scale))||o&&o.tint!==undefined&&!(Array.isArray(t)&&t.length===3&&t.every(x=>typeof x==='number'&&x>=0&&x<=4)))return!!egW('enemyLook: scale must be > 0, tint [r, g, b] (0-4) or 0xrrggbb');
 /*H*/   if(o===null){L.scale=1;L.tint=[1,1,1]}else{if(o.scale!==undefined)L.scale=o.scale;if(t)L.tint=t.slice()}e.egLook=L;
-/*H*/   if(!e.egIn){const g=new THREE.Group();for(const k of [...e.g.children])g.add(k);e.g.add(g);e.egIn=g}e.egIn.scale.setScalar(L.scale);
+/*H*/   egInner(e).scale.setScalar(L.scale);
 /*H*/   for(const m of e.mats){const u=m.userData;if(!u.c0)u.c0=m.color.clone();m.color.copy(u.c0).multiply(new THREE.Color(L.tint[0],L.tint[1],L.tint[2]))}return true}
 /*H*/ EG.enemyLook=egLookE;
 /*H*/ // 畫面專用的亂數：開了以後（CONTENT.render.visualRandom: true，或 EG.visualRandom(true)），每格的畫面更新 visuals、粒子 emit、爆炸、雷球火花、電弧、
@@ -399,3 +399,18 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   for(let n=egGLit.length-1;n>=0;n--){const j=egGLit[n];if(!TP[TT[j]].glow){egGT[j]=255;egGA[j]=0;egGLit.splice(n,1)}}
 /*H*/   for(let n=egGL.length-1;n>=0;n--){const j=egGL[n];if(egGT[j]===255){egGL.splice(n,1);continue}egGA[j]=Math.min(1,egGA[j]+dt/egGF.secs);paintCell(j);if(egGA[j]>=1)egGL.splice(n,1)}}
 /*H*/ EG.glowFade=egGlowFade;
+/*H*/ // 短位移（EG.jolt）：只動畫面上的樣子，怪物的 e.pos、半徑、擺設的 x/z 與障礙都不動，碰撞與判定照舊。shake＝左右急晃後收住、tremble＝原地細抖、
+/*H*/ // sink＝往下沉再浮回。3D 怪物動牠模型裡包的一層（kit/core.js 的 egInner，和 EG.enemyLook 共用），3D 擺設動 p.g（以 pos0 為準），像素圖由 kit/sprites.js 讀 egJO
+/*H*/ const EG_JOLTS={shake:[.5,.08],tremble:[1,.04],sink:[1.2,.5]},egJL=[],egJ0={x:0,y:0,z:0};
+/*H*/ function egInner(e){if(!e.egIn){const g=new THREE.Group();for(const k of [...e.g.children])g.add(k);e.g.add(g);e.egIn=g}return e.egIn}
+/*H*/ function egJO(o,out){out=out||{x:0,y:0,z:0};out.x=out.y=out.z=0;const j=o&&o.egJolt;if(!j)return out;const t=Math.max(0,time-j.t0),u=Math.min(1,t/j.secs),a=j.amp;
+/*H*/   if(j.kind==='shake')out.x=a*Math.sin(t*TAU*12)*(1-u);else if(j.kind==='tremble'){out.x=a*(Math.sin(t*53+j.ph)+Math.sin(t*31))/2;out.z=a*(Math.sin(t*47+j.ph)+Math.sin(t*29+1))/2}
+/*H*/   else out.y=-a*Math.min(1,u*4,(1-u)*4);return out}
+/*H*/ function egJoltApply(o){const d=egJO(o);if(enemies.includes(o)){if(o.egJolt||o.egIn)egInner(o).position.set(d.x,d.y,d.z)}else if(o.g&&o.pos0)o.g.position.set(o.pos0.x+d.x,o.pos0.y+d.y,o.pos0.z+d.z)}
+/*H*/ function egJolt(o,kind,opt){if(!(enemies.includes(o)||props.includes(o)&&o.g&&o.pos0))return!!egW('jolt: a monster or a prop with a 3D body');
+/*H*/   if(kind===null){o.egJolt=null;egJoltApply(o);return true}const d=EG_JOLTS[kind];opt=opt||{};
+/*H*/   if(!d||opt.secs!==undefined&&!(typeof opt.secs==='number'&&opt.secs>0&&opt.secs<=10)||opt.amp!==undefined&&!(typeof opt.amp==='number'&&opt.amp>=0&&opt.amp<=2))return!!egW('jolt: kind shake / tremble / sink, secs 0-10, amp 0-2');
+/*H*/   o.egJolt={kind,t0:time,secs:opt.secs??d[0],amp:opt.amp??d[1],ph:egJL.length*1.7};if(!egJL.includes(o))egJL.push(o);egJoltApply(o);return true}
+/*H*/ function egJoltStep(){for(let n=egJL.length-1;n>=0;n--){const o=egJL[n],j=o.egJolt,gone=!enemies.includes(o)&&!props.includes(o);
+/*H*/   if(!j||gone||time-j.t0>=j.secs){o.egJolt=null;if(!gone)egJoltApply(o);egJL.splice(n,1)}else egJoltApply(o)}}
+/*H*/ Object.assign(EG,{jolt:egJolt,jolting:o=>!!(o&&o.egJolt),joltOffset:o=>egJO(o)});

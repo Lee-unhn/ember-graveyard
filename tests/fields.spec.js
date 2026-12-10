@@ -102,6 +102,34 @@ window.__runFields = async (mode) => {
     a.flash = 0; EG.enemyLook(a, null); vis(1); eq(EGSprites.debug(a).w, w0, 'reset size'); eq(col(a), '1,1,1', 'reset colour');
   }, 'set');
 
+  // ---------------------------------------------------------------- 4. short jolts (EG.jolt): the picture moves, the thing does not
+  const sarc = () => props.find((p) => p.kind === 'sarc' && p.g && !p.off);
+  test('jolt: shake, tremble and sink move a 3D monster\'s model only; its position, radius and hits stay; it ends back at rest', () => {
+    fresh(); const e = still(mon('lizard', 3, 3, 1)), p0 = e.pos.clone(), r0 = e.radius, dist = [];
+    ok(EG.jolt(e, 'shake'), 'accepted'); ok(EG.jolting(e), 'jolting');
+    for (let f = 0; f < 20; f++) { vis(1); dist.push(e.egIn.position.x); ok(e.pos.equals(p0) && e.radius === r0, 'position and radius unchanged'); }
+    ok(Math.max(...dist.map(Math.abs)) > .03 && Math.max(...dist.map(Math.abs)) <= .08, 'shakes up to 0.08 m'); ok(dist.some((x) => x < 0) && dist.some((x) => x > 0), 'both ways');
+    const hp = e.hp; dealDamage(e, 5, 'test'); eq(e.hp, hp - 5, 'still takes hits'); vis(30); ok(!EG.jolting(e), 'over after 0.5 s'); eq(e.egIn.position.length(), 0, 'back at rest');
+    EG.jolt(e, 'tremble', { amp: .1 }); const m = []; for (let f = 0; f < 30; f++) { vis(1); m.push(e.egIn.position.length()); } ok(Math.max(...m) > .03 && Math.max(...m) <= .1 * Math.SQRT2 + 1e-9, 'trembles within amp');
+    ok(EG.jolt(e, null), 'stopped'); eq(e.egIn.position.length(), 0, 'stop: at rest'); ok(e.pos.equals(p0), 'never moved');
+    EG.jolt(e, 'sink', { secs: 1, amp: .4 }); vis(30); near(e.egIn.position.y, -.4, 1e-9, 'sunk 0.4 m half way'); eq(e.pos.y, p0.y, 'its own height unchanged'); vis(40); eq(e.egIn.position.y, 0, 'up again');
+    ok(!EG.jolt({}, 'shake') && !EG.jolt(e, 'spin') && !EG.jolt(e, 'shake', { secs: 0 }) && !EG.jolt(e, 'shake', { amp: 3 }), 'bad values refused');
+    EG.jolt(e, 'tremble'); killEnemy(e); clearWorld(); vis(2); ok(!EG.jolting(e), 'a monster that left drops its jolt');
+  });
+  test('jolt: a 3D prop jolts around where it stands; its obstacle and position stay, and a reset puts it back', () => {
+    fresh(); const p = sarc(); ok(p, 'a sarcophagus'); const g0 = p.pos0.clone(), ob = p.ob && [p.ob.x, p.ob.z, p.ob.r].join();
+    ok(EG.jolt(p, 'shake', { amp: .2 }), 'accepted'); let mx = 0; for (let f = 0; f < 20; f++) { vis(1); mx = Math.max(mx, Math.abs(p.g.position.x - g0.x)); ok(!p.ob || [p.ob.x, p.ob.z, p.ob.r].join() === ob, 'obstacle unchanged'); }
+    ok(mx > .05 && mx <= .2, 'shakes'); eq(p.g.position.z, g0.z, 'only sideways'); vis(30); ok(p.g.position.equals(g0), 'back where it stood');
+    EG.jolt(p, 'sink'); vis(20); ok(p.g.position.y < g0.y - .3, 'sinks'); fresh(); vis(2); ok(p.g.position.equals(g0) && !EG.jolting(p), 'a reset mid-jolt leaves it where it stood');
+    ok(!EG.jolt(props.find((q) => q.kind === 'fence'), 'shake'), 'a fence (no body of its own) is refused');
+  }, 'demo');
+  test('jolt: a sprite monster and a sprite prop are drawn at the jolt offset; the monster itself does not move', () => {
+    fresh(); const e = still(mon('spider', 4, 0, 1)), p = sarc(); vis(1); const y0 = EGSprites.debug(e).y, py0 = EGSprites.debug(p).y;
+    EG.jolt(e, 'sink', { amp: .5 }); EG.jolt(p, 'sink', { amp: .3 }); vis(36);
+    near(EGSprites.debug(e).y, y0 - .5, 1e-9, 'monster drawn 0.5 m lower'); eq(e.pos.y, 0, 'the monster stays'); near(EGSprites.debug(p).y, py0 - .3, 1e-9, 'prop drawn 0.3 m lower');
+    vis(60); eq(EGSprites.debug(e).y, y0, 'back'); eq(EGSprites.debug(p).y, py0, 'prop back');
+  }, 'set');
+
   // ---------------------------------------------------------------- 7. props.<kind>.order: the n-th prop takes the n-th cell
   test('prop order: with order the towers show their cells in tower order, whatever their position', () => {
     fresh(); const recs = EGSprites.propRecs.filter((r) => r.kind === 'tower'), cols = recs[0].cfg.at.meta.cols;

@@ -15,7 +15,7 @@ export const FIELD_MUTATIONS = [
   ["    EG.on('enemyAttack', attackPose);\n", '', 'set'],                                                                                  // the sprite ignores the attack
   ['until: time + dur(S, R ? R.dir : \'down\') };', 'until: Infinity };', 'set'],                                                       // the pose never ends
   // 3. EG.enemyLook
-  ['e.egIn=g}e.egIn.scale.setScalar(L.scale);', 'e.egIn=g}', 'demo'],                                                                // the 3D model never scales
+  ['egInner(e).scale.setScalar(L.scale);', 'egInner(e);', 'demo'],                                                                      // the 3D model never scales
   ['m.color.copy(u.c0).multiply(', 'm.color.copy(u.c0);(', 'demo'],                                                                   // the 3D tint is lost
   ['k = L ? L.scale : 1, w = M.frameW', 'k = 1, w = M.frameW', 'set'],                                                                  // the sprite keeps its size
   ['c = L ? L.tint : ONE;', 'c = ONE;', 'set'],                                                                                         // the sprite keeps its colour
@@ -54,4 +54,11 @@ export const FIELD_MUTATIONS = [
   ['if(!TP[TT[j]].glow){egGT[j]=255;egGA[j]=0;egGLit.splice(n,1)}', 'if(0){}', 'set'],                                                  // a cell glowing again does not fade
   ['if(CONTENT.render&&CONTENT.render.glowFade)egGlowFade(CONTENT.render.glowFade);', '', 'set'],                                       // the field is ignored
   ['egGF=v?{secs:.4,max:.5,', 'egGF=v?{secs:.1,max:.5,', 'set'],                                                                       // too fast by default
+  // 4. short jolts
+  ['const r=v.apply(this,arguments);egJoltStep();return r', 'const r=v.apply(this,arguments);return r', 'demo'],                        // jolts never advance
+  ['if(enemies.includes(o)){if(o.egJolt||o.egIn)egInner(o).position.set(d.x,d.y,d.z)}', 'if(enemies.includes(o)){o.g.position.x+=d.x;o.g.position.z+=d.z}', 'demo'],   // the monster itself moves
+  ['for(const o of egJL)o.egJolt=null;return r.apply', 'return r.apply', 'demo'],                                                       // a reset leaves the prop jolting
+  ['if(!(enemies.includes(o)||props.includes(o)&&o.g&&o.pos0))', 'if(!(enemies.includes(o)||props.includes(o)))', 'demo'],              // a fence is accepted
+  ['const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y + j.y,', 'const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y,', 'set'],   // sprite monsters never sink
+  ['R.m.position.set(p.x, j.y, p.z)', 'R.m.position.set(p.x, 0, p.z)', 'set'],                                                          // sprite props never sink
 ];
