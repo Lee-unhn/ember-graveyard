@@ -61,4 +61,9 @@ export const FIELD_MUTATIONS = [
   ['if(!(enemies.includes(o)||props.includes(o)&&o.g&&o.pos0))', 'if(!(enemies.includes(o)||props.includes(o)))', 'demo'],              // a fence is accepted
   ['const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y + j.y,', 'const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y,', 'set'],   // sprite monsters never sink
   ['R.m.position.set(p.x, j.y, p.z)', 'R.m.position.set(p.x, 0, p.z)', 'set'],                                                          // sprite props never sink
+  // 6. ground.span
+  ['const X = i % GN - i % GN % N, Z = Math.floor(i / GN) - Math.floor(i / GN) % N;', 'const X = i % GN, Z = Math.floor(i / GN);', 'set'],   // each cell of a block picks its own tile
+  ['c, gx % G.N, gz % G.N);', 'c, 0, 0);', 'set'],                                                                                          // every cell shows the tile's top-left part
+  ['const T0 = at.meta.size, S = T0 / N, TS', 'const T0 = at.meta.size, S = T0, TS', 'set'],                                              // the pattern is drawn N times too big
+  ['gt.repeat.set(140 / N, 140 / N)', 'gt.repeat.set(140, 140)', 'set'],                                                                  // the outer ground keeps one tile per metre
 ];

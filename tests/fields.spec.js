@@ -130,6 +130,19 @@ window.__runFields = async (mode) => {
     vis(60); eq(EGSprites.debug(e).y, y0, 'back'); eq(EGSprites.debug(p).y, py0, 'prop back');
   }, 'set');
 
+  // ---------------------------------------------------------------- 6. ground.span: one tile over N x N cells, at the atlas's own pixel size
+  test('ground span: span 2 makes each 16-pixel tile cover 2 x 2 cells pixel for pixel; the cells of a block share one tile; texture 4 times smaller', () => {
+    fresh(); const G = EGSprites.ground; eq(G.N, 2, 'span'); eq(G.S, 8, '8 pixels per cell'); eq(G.TS, GN * 8, 'texture side'); ok(G.TS <= 4096, 'texture <= 4096');
+    eq(ground.material.map.repeat.x, 70, 'the ground outside the grid: one tile per 2 m');
+    const gx0 = 40, gz0 = 40; for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) setT((gz0 + z) * GN + gx0 + x, TER.GRASS); vis(1);
+    const seen = new Set(); for (let z = 0; z < 8; z += 2) for (let x = 0; x < 8; x += 2) { const i = (gz0 + z) * GN + gx0 + x, c = G.shown[i]; seen.add(c);
+      ok([1, GN, GN + 1].every((d) => G.shown[i + d] === c), 'block ' + x + ',' + z + ' shares one tile'); }
+    ok(seen.size > 1, 'blocks differ among themselves (both grass variants used)');
+    const at = G.at, cell = G.shown[gz0 * GN + gx0], sx = (cell % at.meta.cols) * 16, sy = Math.floor(cell / at.meta.cols) * 16, Y0 = (GN - 1 - gz0) * 8; let diff = 0;
+    for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const s = ((sy + r) * at.W + sx + k) * 4, d = ((Y0 + 7 - r) * G.TS + gx0 * 8 + k) * 4; for (let c = 0; c < 4; c++) if (at.px[s + c] !== G.data[d + c]) diff++; }
+    eq(diff, 0, 'the block shows the whole tile, top left at the north-west cell, unscaled'); fresh();
+  }, 'set');
+
   // ---------------------------------------------------------------- 7. props.<kind>.order: the n-th prop takes the n-th cell
   test('prop order: with order the towers show their cells in tower order, whatever their position', () => {
     fresh(); const recs = EGSprites.propRecs.filter((r) => r.kind === 'tower'), cols = recs[0].cfg.at.meta.cols;
