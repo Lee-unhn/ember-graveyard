@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { ROOT, serve, openPage, reporter, sleep, spriteInit, lookInit, spellkitInit } from './lib/browser.mjs';
+import { ROOT, serve, openPage, reporter, sleep, spriteInit, lookInit, spellkitInit, fieldsInit } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const remote = args.find((a) => /^https?:/.test(a));
@@ -74,7 +74,8 @@ const url = remote || `http://127.0.0.1:${srv.address().port}/index.html`;
 const files = [];
 const HUD_SCENES = ['fight-hud-desktop', 'boss-hud-desktop', 'boss-hud', 'fight-hud', 'blink-hud-desktop', 'blink-hud'];
 const spritesOnly = args.includes('--sprites-only'), sceneOnly = args.includes('--scene-only');   // --scene-only: only the scene-switch shots
-for (const [vp, w, h, only] of spritesOnly || sceneOnly ? [] : [['desktop', 1280, 720], ['phone', 375, 667], ['phone-narrow', 320, 568, ['boss-hud']], ['phone-landscape', 667, 375, ['boss-hud']],
+const fieldsOnly = args.includes('--fields-only');   // --fields-only: only the engine-field shots (DEVLOG timeline #55)
+for (const [vp, w, h, only] of spritesOnly || sceneOnly || fieldsOnly ? [] : [['desktop', 1280, 720], ['phone', 375, 667], ['phone-narrow', 320, 568, ['boss-hud']], ['phone-landscape', 667, 375, ['boss-hud']],
   ['zoom-200', 640, 400, HUD_SCENES], ['phone-tall', 375, 812, HUD_SCENES], ['phone-wide', 812, 375, HUD_SCENES]]) {
   const page = await openPage(url, { width: w, height: h });
   try {
@@ -127,7 +128,7 @@ const pngRGBA = (buf) => { // minimal PNG reader (8-bit RGB / RGBA, the formats 
   return { w, h, px: (x, y) => [...out.subarray(y * stride + x * bpp, y * stride + x * bpp + 3)] };
 };
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, opts] of [['sprites', {}], ['sprites-lowres', { pixelScreen: { rows: 360 } }]]) {
-  if (remote || sceneOnly) break;
+  if (remote || sceneOnly || fieldsOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init: spriteInit(opts) });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready`, 60000), `${vp}: ${mode}: test atlases loaded`);
@@ -159,7 +160,7 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (con
 }
 // night look (kit/look.js) with the test atlases: the play view with decorations, a lit tower with its halo and no flame, a lava pool glowing
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
-  if (remote || sceneOnly) break;
+  if (remote || sceneOnly || fieldsOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init: lookInit({}, { sprites: {} }) });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady`, 60000), `${vp}: look: test look and atlases loaded`);
@@ -183,7 +184,7 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
 // terrain actions and spell extensions (kit/spellkit.js): the skill bar with the pack's name, label and icon, and the act result
 // with the "terrain assist" row; nothing may overflow at desktop or phone width
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) {
-  if (remote || sceneOnly) break;
+  if (remote || sceneOnly || fieldsOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init: spellkitInit() });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSpellkit && EGSpellkit.state.on`, 60000), `${vp}: spellkit: test CONTENT.spellkit loaded`);
@@ -208,7 +209,7 @@ const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scene
 // scene switch (EG.enterScene): a round room on the demo page and on the look page with pixel tiles; outside the room the ground is dark,
 // inside it is not, nothing of the field (props, towers) is on screen, and the page does not scroll sideways
 for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, init, ready] of [['scene', SCENES_INIT, 'true'], ['scene-look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && EGLook.state.decorReady']]) {
-  if (remote) break;
+  if (remote || fieldsOnly) break;
   const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init });
   try {
     R.ok(await page.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 60000), `${vp}: ${mode}: page ready`);
@@ -230,6 +231,48 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (con
     if (Math.min(...hi) <= Math.max(...lo) + 4) bad.push('room not brighter than outside: ' + hi.map((x) => x.toFixed(1)).join(','));
     R.ok(bad.length === 0, `${vp}: ${mode}: a round room, dark outside (${lo.map((x) => x.toFixed(0)).join('/')}), lit inside (${hi.map((x) => x.toFixed(0)).join('/')}), no field props`, bad.join('; '));
     R.ok(page.errors.length === 0, `${vp}: ${mode}: console errors 0`, page.errors.slice(0, 3).join(' | '));
+  } finally { await page.close(); }
+}
+// engine fields (DEVLOG timeline #55) on the page with every new field set: ground tiles over 2 x 2 cells with dithered edges between
+// terrain types; fireballs flying left (mirrored) and right; a trembling monster; charged water fading in while flashing is reduced; the
+// death and custom flipbooks; then the night look with bands. Each shot is also looked at by eye (.screens/desktop-fields-*.png).
+const lumStats = (img, w, h) => { const L = []; for (let y = 20; y < h - 20; y += 23) for (let x = 20; x < w - 20; x += 23) { const [r, g, b] = img.px(x, y); L.push(.3 * r + .59 * g + .11 * b); }
+  const m = L.reduce((a, b) => a + b, 0) / L.length; return { mean: m, sd: Math.sqrt(L.reduce((a, b) => a + (b - m) ** 2, 0) / L.length) }; };
+for (const [vp, w, h] of [['desktop', 1280, 720]]) {
+  if (remote || sceneOnly || spritesOnly) break;
+  const shot = async (page, name) => { const png = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'); const f = join(OUT, `${vp}-fields-${name}.png`); writeFileSync(f, png); files.push(f); return pngRGBA(png); };
+  let page = await openPage(url, { width: w, height: h, init: fieldsInit() + '\n' + spellkitInit() });
+  try {
+    R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on`, 60000), `${vp}: fields: page ready`);
+    await page.evaluate(`try{localStorage.clear()}catch(e){};startFree();player.maxhp=player.hp=1e9;for(const e of enemies)killEnemy(e);enemies.length=0;waveTimer=1e9;
+      const C=(x,z)=>(Math.round(z)+GH)*GN+Math.round(x)+GH;
+      for(let x=-9;x<=9;x++)for(let z=-9;z<=9;z++){if(Math.hypot(x-4,z-3)<3.3)setT(C(x,z),TER.LAVA,30);else if(Math.hypot(x+4,z-2)<3)setT(C(x,z),TER.WATER);else if(Math.hypot(x,z+5)<2.4)setT(C(x,z),TER.BLOOD)}
+      caAcc=-1e9;zoom=.6;window.__fr=0;(function f(){__fr++;requestAnimationFrame(f)})()`);
+    await page.waitFor(`__fr > 8`, 10000);
+    let img = await shot(page, 'ground'), st = lumStats(img, w, h);
+    const G = await page.evaluate(`({ span: EGSprites.ground && EGSprites.ground.N, edges: !!(EGSprites.ground && EGSprites.ground.edges) })`);
+    R.ok(G.span === 2 && G.edges && st.sd > 8, `${vp}: fields: ground tiles over 2 x 2 cells with dithered terrain edges (picture spread ${st.sd.toFixed(0)})`, JSON.stringify(G));
+    await page.evaluate(`clearWorld();EG.clearEffects();resetTerrain();player.pos.set(0,0,0);camSnap=true;zoom=.6;EG.reduceFlashing(true);
+      for(let x=-7;x<=-4;x++)for(let z=3;z<=6;z++)setT((z+GH)*GN+x+GH,TER.SHOCK,30);
+      spawnEnemy('lizard',4,4,1);const e=enemies.at(-1);e.T=Object.assign({},e.T,{speed:0,dmg:0});EG.jolt(e,'tremble',{secs:10});window.__liz=e;
+      window.__fr=0`);
+    await page.waitFor(`__fr > 10`, 10000);   // the water has started to glow; then the fireballs (slowed to stay on screen) and the short flipbooks
+    await page.evaluate(`const h=handPos();for(const d of [[-1,.15],[1,-.15]]){spawnFireball(h,new THREE.Vector3(d[0],0,d[1]).normalize());projs.at(-1).vel.multiplyScalar(.08)}
+      EG.fx('death',{pos:[2,.5,-3]});EG.fx('custom:spark',{from:{x:-3,z:-4},to:{x:3,y:1,z:-4}});window.__fr=0`); await page.waitFor(`__fr > 2`, 10000);
+    const P = await page.evaluate(`({ death: EGSprites.fxList.some((f) => f.key === 'death'), spark: EGSprites.fxList.some((f) => f.key === 'custom:spark') })`);   // short flipbooks: read before the shot
+    img = await shot(page, 'fx'); st = lumStats(img, w, h);
+    const F = await page.evaluate(`(() => { const fb = EGSprites.fxList.filter((f) => f.key === 'fireball'); return { left: fb.some((f) => f.flip), right: fb.some((f) => !f.flip), jolt: EG.jolting(__liz), death: ${P.death}, spark: ${P.spark}, glow: EG.glowFade() }; })()`);
+    R.ok(F.left && F.right && F.jolt && F.death && F.spark && F.glow && st.sd > 8, `${vp}: fields: fireballs both ways (left one mirrored), a trembling lizard, death and custom flipbooks, glow fading in`, JSON.stringify(F));
+    R.ok(page.errors.length === 0, `${vp}: fields: console errors 0`, page.errors.slice(0, 3).join(' | '));
+  } finally { await page.close(); }
+  page = await openPage(url, { width: w, height: h, init: lookInit({ bands: { bloom: 4, fog: 5, mist: 3, halo: 3 } }, { sprites: {} }) });
+  try {
+    R.ok(await page.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.on`, 60000), `${vp}: fields-look: page ready`);
+    await page.evaluate(`try{localStorage.clear()}catch(e){};startFree();player.maxhp=player.hp=1e9;for(const e of enemies)e.T=Object.assign({},e.T,{speed:0,dmg:0});window.__fr=0;(function f(){__fr++;requestAnimationFrame(f)})()`);
+    await page.waitFor(`__fr > 20`, 10000);
+    const img = await shot(page, 'look-bands'), st = lumStats(img, w, h), B = await page.evaluate(`JSON.stringify(EGLook.state.bands || null)`);
+    R.ok(/bloom/.test(B) && /fog/.test(B) && st.mean > 2, `${vp}: fields-look: the night look with bands on (mean ${st.mean.toFixed(0)})`, B);
+    R.ok(page.errors.length === 0, `${vp}: fields-look: console errors 0`, page.errors.slice(0, 3).join(' | '));
   } finally { await page.close(); }
 }
 srv?.close();

@@ -140,9 +140,14 @@ window.__runFields = async (mode) => {
       ok([1, GN, GN + 1].every((d) => G.shown[i + d] === c), 'block ' + x + ',' + z + ' shares one tile'); }
     ok(seen.size > 1, 'blocks differ among themselves (both grass variants used)');
     const bx = gx0 + 2, bz = gz0 + 2;   // a block inside the grass, so no side blends with another terrain (item 8)
-    const at = G.at, cell = G.shown[bz * GN + bx], sx = (cell % at.meta.cols) * 16, sy = Math.floor(cell / at.meta.cols) * 16, Y0 = (GN - 1 - bz) * 8; let diff = 0;
-    for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const s = ((sy + r) * at.W + sx + k) * 4, d = ((Y0 + 7 - r) * G.TS + bx * 8 + k) * 4; for (let c = 0; c < 4; c++) if (at.px[s + c] !== G.data[d + c]) diff++; }
-    eq(diff, 0, 'the block shows the whole tile, top left at the north-west cell, unscaled'); fresh();
+    const blockDiff = () => { const at = G.at, cell = G.shown[bz * GN + bx], sx = (cell % at.meta.cols) * 16, sy = Math.floor(cell / at.meta.cols) * 16, Y0 = (GN - 1 - bz) * 8; let diff = 0;
+      for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const s = ((sy + r) * at.W + sx + k) * 4, d = ((Y0 + 7 - r) * G.TS + bx * 8 + k) * 4; for (let c = 0; c < 4; c++) if (at.px[s + c] !== G.data[d + c]) diff++; }
+      return diff; };
+    eq(blockDiff(), 0, 'the block shows the whole tile, top left at the north-west cell, unscaled');
+    const E0 = G.edges; G.edges = null;   // the repaint without edges (a pack with span and no edges) takes the same parts
+    try { for (const t of [TER.SOIL, TER.GRASS]) { for (let z = 0; z < 2; z++) for (let x = 0; x < 2; x++) setT((bz + z) * GN + bx + x, t); vis(1); }
+      eq(blockDiff(), 0, 'edges off: a repainted block shows the whole tile too'); }
+    finally { G.edges = E0; fresh(); }
   }, 'set');
 
   // ---------------------------------------------------------------- 8. ground.edges: dithered sides between two terrain types
@@ -231,6 +236,7 @@ window.__runFields = async (mode) => {
     const b = EG.fx('custom:spark', { from: { x: 0, z: 0 }, to: { x: 5, y: 1, z: 0 } }); ok(b.beam && b.beam[1].x === 5 && b.beam[1].y === 1, 'stretched');
     const o = { pos: V(4, 4), dead: false }, c = EG.fx('custom:spark', { follow: o, tint: [1, 0, 0] }); vis(60);
     ok(fxOf('custom:spark').includes(c) && !fxOf('custom:spark').includes(a), 'the followed one loops past its 3 frames, the others are gone');
+    eq(c.C.cells.indexOf(c.cell), Math.floor(c.t * c.C.fps) % 3, 'and runs its frames again (not stuck on the last)');
     eq(colr(c), 1, 'tint red'); o.pos.x = 7; vis(1); eq(at3(c), '7,0,4', 'it moves with the object'); o.dead = true; vis(1); eq(fxOf('custom:spark').length, 0, 'gone with it');
     eq(EG.fx('custom:nothing', { pos: [0, 0, 0] }), null, 'unknown key'); eq(EG.fx('death', { pos: [0, 0, 0] }).key, 'death', 'an engine key plays too');
   }, 'set');
@@ -277,8 +283,9 @@ window.__runFields = async (mode) => {
     const v = fullGlow(); EG.reduceFlashing(true); block(TER.SHOCK); const r = []; for (let f = 0; f < 45; f++) { vis(1); r.push(gpx() / v); }
     ok(r[0] < .1, 'starts dark: ' + r[0].toFixed(3)); ok(r.every((x, k) => !k || x >= r[k - 1]), 'never drops'); near(r.at(-1), .5, .01, 'ends at 0.5');
     const t50 = r.findIndex((x) => x >= .5 * .95) / 60; ok(t50 >= .3, 'reaches the cap after >= 0.3 s: ' + t50.toFixed(2));
-    block(TER.SOIL); vis(1); block(TER.SHOCK); vis(1); ok(gpx() / v < .1, 'glowing again later: fades in again');
-    EG.reduceFlashing(false); vis(1); eq(gpx(), v, 'flashing back: full brightness'); block(TER.SOIL); vis(1); block(TER.SHOCK); vis(1); eq(gpx(), v, 'not reduced: full at once'); fresh();
+    block(TER.SOIL); vis(1); block(TER.SHOCK); vis(1); ok(gpx() / v < .1, 'glowing again later: fades in again'); vis(45); near(gpx() / v, .5, .01, 'and stays at the cap');
+    EG.reduceFlashing(false); vis(1); eq(gpx(), v, 'flashing back: a cell already at the cap repaints at full brightness at once');
+    EG.reduceFlashing(true); vis(1); near(gpx() / v, .5, .01, 'reduced again: a fully lit cell drops to the cap at once'); EG.reduceFlashing(false); vis(1); block(TER.SOIL); vis(1); block(TER.SHOCK); vis(1); eq(gpx(), v, 'not reduced: full at once'); fresh();
   }, 'set');
   test('glow fade: EG.glowFade sets secs and max, false turns it off; bad values are refused', () => {
     try { eq(JSON.stringify(EG.glowFade({ secs: 1, max: .25 })), '{"secs":1,"max":0.25}', 'set'); const v = fullGlow(); EG.reduceFlashing(true); block(TER.SHOCK); vis(30); near(gpx() / v, .125, .02, 'half way at 0.5 s');

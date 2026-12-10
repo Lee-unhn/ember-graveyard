@@ -7,7 +7,8 @@ export const FIELD_MUTATIONS = [
   ['[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};', '[EG_TERM.gas]:EG_TERM.tipGas};', 'set'],                                              // content tips ignored
   // 13. projectile spawn and end events
   ['attachLight(p,0xff7a2e,2.3,8);projs.push(p);egProj(p);', 'attachLight(p,0xff7a2e,2.3,8);projs.push(p);', 'demo'],               // a fireball's spawn is not reported
-  ['function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;', 'function egPE(p,hit,w){', 'demo'],                                       // a projectile ends twice
+  // (egPE's "only once" guard has no defect here: every caller takes the projectile off its list before reporting, so no engine path
+  //  reaches it twice; it stays as a second line of defence, like the blink bound in DEVLOG #154)
   ['projs.splice(i,1);egPE(p,hit);egCur=p.c;', 'projs.splice(i,1);egPE(p);egCur=p.c;', 'demo'],                                       // a hit is reported as expire / wall
   ["p.dead = true; egPE(p, 0, 'detonate');", 'p.dead = true;', 'set'],                                                                  // spellkit's own fireballs never end
   // 2. pose:attack
