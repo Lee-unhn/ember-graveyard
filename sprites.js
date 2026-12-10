@@ -51,7 +51,9 @@
       if (p.order !== undefined && typeof p.order !== 'boolean') W(w + '.order', ' true 或 false');
       if (p[PROPS[k][0]] === undefined) W(w + '.' + PROPS[k][0], '格子（這種擺設的基本樣子）');
       for (const s of PROPS[k]) if (p[s] !== undefined && !setOk(p[s])) W(w + '.' + s, '格子清單（每個擺設固定挑一格）或 { frames, fps } 動畫'); }
-    if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow', 'span'], w);
+    if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow', 'span', 'edges'], w);
+      if (g.edges !== undefined && typeof g.edges !== 'boolean' && !(obj(g.edges, w + '.edges') && (keys(g.edges, ['width', 'mask'], w + '.edges'), true)
+        && (g.edges.width === undefined || Number.isInteger(g.edges.width) && g.edges.width >= 1) && (g.edges.mask === undefined || Number.isInteger(g.edges.mask) && g.edges.mask >= 0))) W(w + '.edges', 'true、false，或 { width: 1 以上的整數（像素）, mask: 地磚編號 }');
       if (g.span !== undefined && !(Number.isInteger(g.span) && g.span >= 1 && g.span <= 8)) W(w + '.span', '1 到 8 的整數');
       if (!isObj(g.tiles)) W(w + '.tiles', '物件：{ 地形名: 地磚 }');
       else for (const [k, s] of Object.entries(g.tiles)) { if (k !== 'default' && !(k in TER)) { warn(w + '.tiles.' + k + ' 不是地形名（' + Object.keys(TER).join('、') + '），略過'); continue; }
@@ -311,6 +313,11 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const gt = new T.CanvasTexture(c); gt.wrapS = gt.wrapT = T.RepeatWrapping; gt.repeat.set(140 / N, 140 / N); gt.magFilter = gt.minFilter = T.NearestFilter; gt.generateMipmaps = false;
     ground.material.map = gt; ground.material.needsUpdate = true;
     G.glow = scene.children.find((o) => o.material === glowMat); if (G.glow && g.glow !== true) G.glow.visible = false;
+    // edges: near a side whose neighbour is another terrain, pixels take the neighbour's tile (chance 1/2 at the side, falling to 0 at `width`
+    // pixels in), thresholded by a 4 x 4 Bayer pattern or by the red channel of tile `mask`
+    if (g.edges) { const e = g.edges === true ? {} : g.edges, m = e.mask, nT = at.meta.cols * at.meta.rows;
+      if (m !== undefined && m >= nT) warn('CONTENT.sprites.ground.edges.mask：地磚編號 ' + m + ' 超出圖集（共 ' + nT + ' 塊），改用抖動圖樣');
+      G.edges = { w: Math.min(S >> 1 || 1, e.width || Math.max(1, S >> 2)), mask: m !== undefined && m < nT ? m : -1 }; G.mk = new Uint8Array(GN * GN); }
     G.detail = g.detail === true; state.tiles = true;
   }
   // copy the n x n part (ox, oy: which part, counted in n from the tile's top left) of tile `cell` of the tile atlas into an RGBA buffer `dst`
@@ -321,10 +328,32 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     for (let r = 0; r < n; r++) { const s = ((sy + r) * at.W + sx) * 4, d = ((y + n - 1 - r) * dw + x) * 4; for (let k = 0; k < n * 4; k++) dst[d + k] = px[s + k]; }
   }
   const tileFor = (i) => { const s = G.byT[TT[i]]; return s ? pickSet(s, G.H1[i], G.H2[i], time) : -2; };
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  // after paintTile drew cell i at x, y: blend the neighbours' tiles in near its four sides (west, east, north = -z = the tile's top, south)
+  function paintEdge(i, x, y) {
+    const E = G.edges, n = G.S, w = E.w, at = G.at, M = at.meta, S0 = M.size, gx = i % GN, gz = (i / GN) | 0, t = TT[i], dst = G.data, dw = G.TS, px = at.px;
+    if (t === TER.VOID) return;
+    const nb = [gx > 0 ? i - 1 : -1, gx < GN - 1 ? i + 1 : -1, gz > 0 ? i - GN : -1, gz < GN - 1 ? i + GN : -1], src = [];
+    for (let q = 0; q < 4; q++) { const j = nb[q], c = j < 0 || TT[j] === t || TT[j] === TER.VOID ? -1 : G.shown[j];
+      src.push(c < 0 ? -1 : (Math.floor(c / M.cols) * S0 + (((j / GN) | 0) % G.N) * n) * at.W + (c % M.cols) * S0 + (j % GN % G.N) * n); }
+    if (src.every((s) => s < 0)) return;
+    const mk = E.mask, mx = mk < 0 ? 0 : (mk % M.cols) * S0, my = mk < 0 ? 0 : Math.floor(mk / M.cols) * S0;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      const d0 = k, d1 = n - 1 - k, d2 = r, d3 = n - 1 - r; let q = 0, d = d0; if (d1 < d) { q = 1; d = d1; } if (d2 < d) { q = 2; d = d2; } if (d3 < d) { q = 3; d = d3; }
+      if (d >= w || src[q] < 0) continue;
+      const th = mk < 0 ? (BAYER[(r & 3) * 4 + (k & 3)] + .5) / 16 : px[((my + r % S0) * at.W + mx + k % S0) * 4] / 255;
+      if (th >= .5 * (1 - (d + .5) / w)) continue;
+      const s = (src[q] + r * at.W + k) * 4, o = ((y + n - 1 - r) * dw + x + k) * 4; dst[o] = px[s]; dst[o + 1] = px[s + 1]; dst[o + 2] = px[s + 2]; dst[o + 3] = px[s + 3];
+    }
+  }
   function updateGround() {
     if (!G.on) return; const { S, TS, shown, lo, hi } = G; let area = 0; lo.fill(GN); hi.fill(-1);
+    const E = G.edges, mk = G.mk, todo = [];
     for (let i = 0; i < GN * GN; i++) { const c = tileFor(i); if (c === shown[i]) continue; shown[i] = c;
+      if (E) { for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN]) if (j >= 0 && j < GN * GN && !mk[j]) { mk[j] = 1; todo.push(j); } continue; }   // a cell's sides change with it
       const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c, gx % G.N, gz % G.N); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
+    for (const i of todo) { mk[i] = 0; const gx = i % GN, gz = Math.floor(i / GN), x = gx * S, y = (GN - 1 - gz) * S;
+      paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
     for (let z = 0; z < GN; z++) if (hi[z] >= 0) area += hi[z] - lo[z] + 1;
     if (!area) return;
     if (G.full || area > GN * GN * .35) { G.tex.needsUpdate = true; G.full = false; G.up++; return; }
