@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const T = THREE, L = window.CONTENT && CONTENT.look;
-  const state = { on: false, frames: 0, mats: 0, glowCells: 0, glowUploads: 0, decor: 0, lights: 0, halos: 0, decorReady: false, patched: [], flame: 'engine', err: '' };
+  const state = { on: false, frames: 0, mats: 0, glowCells: 0, glowUploads: 0, decor: 0, lights: 0, halos: 0, decorReady: false, patched: [], bands: [], flame: 'engine', err: '' };
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), num = (v) => typeof v === 'number' && isFinite(v);
   const warn = (m) => { if (typeof cwarn === 'function') cwarn(m); else console.warn('[content] ' + m); };
   const NEAR = ['tower', 'tomb', 'tree', 'sarc'], MAX_LIGHTS = 16;
@@ -28,7 +28,9 @@
     const any = (x, w) => { if (x !== undefined && !num(x)) W(w, '數字'); };
     const halo = (h, w) => { if (!obj(h, w)) return; keys(h, ['color', 'size', 'y', 'peak'], w); col(h.color, w + '.color'); pos(h.size, w + '.size'); any(h.y, w + '.y'); nn(h.peak, w + '.peak'); };
     if (!isObj(v)) return [C + ' 要是物件'];
-    keys(v, ['clear', 'fog', 'hemi', 'moon', 'highMul', 'mist', 'terrain', 'steps', 'towers', 'actors', 'props', 'decor'], C);
+    keys(v, ['clear', 'fog', 'hemi', 'moon', 'highMul', 'mist', 'terrain', 'steps', 'towers', 'actors', 'props', 'decor', 'bands'], C);
+    if (obj(v.bands, C + '.bands')) { const w = C + '.bands'; keys(v.bands, ['bloom', 'fog', 'mist', 'halo', 'dither'], w); unit(v.bands.dither, w + '.dither');
+      for (const k of ['bloom', 'fog', 'mist', 'halo']) { const x = v.bands[k]; if (x !== undefined && !(Number.isInteger(x) && x >= 2 && x <= 32)) W(w + '.' + k, '2 到 32 的整數'); } }
     col(v.clear, C + '.clear'); nn(v.highMul, C + '.highMul');
     for (const [k, cs] of [['fog', ['color']], ['hemi', ['sky', 'ground']], ['moon', ['color']], ['mist', ['color']]]) {
       const o = v[k], w = C + '.' + k; if (!obj(o, w)) continue; keys(o, [...cs, 'mul'], w); for (const c of cs) col(o[c], w + '.' + c); nn(o.mul, w + '.mul'); }
@@ -83,6 +85,29 @@
   if (L.moon && L.moon.color !== undefined) moon.color.copy(col(L.moon.color));
   const MUL = { fog: pick(L.fog && L.fog.mul, 1), hemi: pick(L.hemi && L.hemi.mul, 1), moon: pick(L.moon && L.moon.mul, 1), high: pick(L.highMul, 1), tower: pick(L.towers && L.towers.mul, 1) };
   const postOn = () => !!(window.EGPost && EGPost.state && EGPost.state.on);
+
+  // ---------------------------------------------------------------- 1b. bands: the post-effect bloom, the exponential fog and the ground mist in a few flat steps
+  // instead of a smooth gradient (band edges dithered by a 4-step screen pattern times `dither`); the halo texture's own steps (4 by default)
+  const BD = L.bands || {}, BW = pick(BD.dither, 0).toFixed(3), fl = (k) => k.toFixed(1);
+  const DITHER = '( ( mod( floor( gl_FragCoord.x ) + 2.0 * floor( gl_FragCoord.y ), 4.0 ) + 0.5 ) / 4.0 - 0.5 ) * ' + BW;
+  const FOG_AT = 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', BLOOM_AT = 'c += texture2D(tBloom, vUv).rgb * uBloom;';
+  if (BD.fog) {
+    if (T.ShaderChunk.fog_fragment.includes(FOG_AT)) {
+      T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace(FOG_AT, 'float egFogQ = clamp( floor( fogFactor * ' + fl(BD.fog) + ' + 0.5 + ' + DITHER + ' ) / ' + fl(BD.fog) + ', 0.0, 1.0 );\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, egFogQ );');
+      scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); state.bands.push('fog');
+    } else warn('CONTENT.look.bands.fog：three.js 的霧著色器原文不同，霧分階略過');
+  }
+  if (BD.bloom && window.EGPost && EGPost.finalMat) {
+    const m = EGPost.finalMat;
+    if (m.fragmentShader.includes(BLOOM_AT)) { m.fragmentShader = m.fragmentShader.replace(BLOOM_AT, 'c += max( floor( texture2D(tBloom, vUv).rgb * ' + fl(BD.bloom) + ' + 0.5 + ' + DITHER + ' ) / ' + fl(BD.bloom) + ', 0.0 ) * uBloom;'); m.needsUpdate = true; state.bands.push('bloom'); }
+    else warn('CONTENT.look.bands.bloom：postfx 的光暈著色器原文不同，光暈分階略過');
+  }
+  // the mist sheets share one noise canvas (kit/mist.js draws it on the first frame): its alpha in BD.mist steps, once
+  function bandMist() {
+    const cv = EGMist.sheets[0].m.material.map.image, g = cv.getContext('2d'), im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, K = BD.mist, w = +BW;
+    for (let i = 0; i < d.length; i += 4) { const p = i >> 2, x = p % cv.width, y = (p / cv.width) | 0; d[i + 3] = Math.round(Math.max(0, Math.min(K, Math.floor(d[i + 3] / 255 * K + 0.5 + ((BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * w))) / K * 255); }
+    g.putImageData(im, 0, 0); for (const s of EGMist.sheets) s.m.material.map.needsUpdate = true; state.bands.push('mist');
+  }
 
   // ---------------------------------------------------------------- 2. terrain tint and glow, stepped point light (ground materials, three.js r128 Lambert)
   const TR = L.terrain || {}, tintOf = (k) => (TR[k] && TR[k].tint) || (TR.default && TR.default.tint) || null;
@@ -174,7 +199,7 @@ vec3 egLookStep( vec3 L ) {
   function haloTex(px) {
     if (haloTexs[px]) return haloTexs[px];
     const c = document.createElement('canvas'); c.width = c.height = px;
-    const g = c.getContext('2d'), im = g.createImageData(px, px), R = px / 2, K = 4;
+    const g = c.getContext('2d'), im = g.createImageData(px, px), R = px / 2, K = BD.halo || 4;
     for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
       const r = Math.hypot(x + 0.5 - R, y + 0.5 - R) / R, v = r >= 1 ? 0 : Math.pow(1 - r, 1.6);
       const q = Math.max(0, Math.min(K, Math.floor(v * K + 0.5 + ((BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * 0.6))) / K;
@@ -281,8 +306,9 @@ vec3 egLookStep( vec3 L ) {
     const hq = postOn() ? MUL.high : 1;
     hemi.intensity *= MUL.hemi * hq; moon.intensity *= MUL.moon * hq; if (scene.fog && scene.fog.density !== undefined) scene.fog.density *= MUL.fog;
     if (towersLit && MUL.tower !== 1) for (const Tw of TOWERS) if (Tw.light) Tw.light.intensity *= MUL.tower;
-    if (L.mist && !state.mist && window.EGMist && EGMist.sheets && EGMist.sheets.length) {
-      for (const s of EGMist.sheets) { if (L.mist.color !== undefined) s.m.material.color.copy(col(L.mist.color)); s.m.material.opacity = s.L.a * pick(L.mist.mul, 1); }
+    if ((L.mist || BD.mist) && !state.mist && window.EGMist && EGMist.sheets && EGMist.sheets.length) {
+      if (L.mist) for (const s of EGMist.sheets) { if (L.mist.color !== undefined) s.m.material.color.copy(col(L.mist.color)); s.m.material.opacity = s.L.a * pick(L.mist.mul, 1); }
+      if (BD.mist) bandMist();
       state.mist = true;
     }
     updateCells(); tuneSprites();
