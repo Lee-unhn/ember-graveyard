@@ -137,6 +137,32 @@ window.__runFields = async (mode) => {
     finally { EGSprites.fxCfg.fireball.face = fb; EG.clearEffects(); }
   }, 'set');
 
+  // ---------------------------------------------------------------- 15. the screen's own random numbers
+  // a seeded fight with the screen updated every frame: kills, every monster's hp and the next game random number
+  const fight = (density) => { const p0 = SET.particles; SET.particles = density; applySettings();
+    try { fresh(); EG.seed(4242); [[0, 9], [2, 10], [-2, 11], [9, 3], [10, 5], [-9, -4]].forEach(([x, z], i) => spawnEnemy(i % 2 ? 'lizard' : 'spider', x, z, 2));
+      const L = enemies.slice(), k = (id) => ({ id, n: 0, mul: 1 });
+      for (let f = 0; f < 300; f++) { if (f === 5) releaseCast({ id: 'fire', target: V(0, 9), k: k('fire') }); if (f === 60) releaseCast({ id: 'bolt', target: V(9, 3), k: k('bolt') });
+        if (f === 120) releaseCast({ id: 'meteor', target: V(0, 10), k: k('meteor') }); time += 1 / 60; logic(1 / 60); visuals(1 / 60); }
+      return JSON.stringify({ kills: player.kills, hp: L.map((e) => Math.round(e.hp * 1e3)), next: Math.random() }); }
+    finally { SET.particles = p0; applySettings(); EG.seed(null); } };
+  test('screen random numbers: off by default; with them on, particle density low or high gives the same fight (kills, hp, next number)', () => {
+    const was = EG.visualRandom(); try {
+      if (!SET) eq(was, false, 'off on the demo page');
+      EG.visualRandom(false); const a = fight('low'), b = fight('high'); ok(a !== b, 'control: off, low and high density draw different game numbers');
+      EG.visualRandom(true); const c = fight('low'), d = fight('high'); eq(c, d, 'on: the same fight at low and high density');
+      EG.seed(5); const x = Math.random(); EG.seed(5); EG.withVisualRandom(() => { for (let i = 0; i < 9; i++) Math.random(); }); eq(Math.random(), x, 'withVisualRandom draws none of the game numbers');
+    } finally { EG.visualRandom(was); }
+  });
+  test('screen random numbers: with them on, the screen update, explosions, sparks, arcs and fireball trails draw none of the game numbers', () => {
+    const was = EG.visualRandom(), draw = () => { const p = { pos: V(0, 1, 0), vel: V(5, 0, 0), dead: false, acc: {} }; EG.seed(31); const x = Math.random(); EG.seed(31);
+      setT(cellOf(2, 2), TER.FIRE); visuals(1 / 60); visuals(1 / 60); explode(V(1, 0, 1), 1); zapBurst(V(1, 1, 1)); bolt(V(0, 1, 0), V(3, 1, 3), .3, .1, true); fireballVisual(p); fireTrail(p, 0.1); p.dead = true;
+      const same = Math.random() === x; EG.seed(null); return same; };
+    try { fresh(); EG.visualRandom(false); ok(!draw(), 'control: off, they draw game numbers'); fresh(); EG.visualRandom(true); ok(draw(), 'on: the game sequence is untouched'); }
+    finally { EG.visualRandom(was); fresh(); }
+  });
+  test('screen random numbers: CONTENT.render.visualRandom: true turns them on at load', () => { eq(EG.visualRandom(), true, 'on'); }, 'set');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

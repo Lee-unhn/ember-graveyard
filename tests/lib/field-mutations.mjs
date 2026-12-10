@@ -27,4 +27,9 @@ export const FIELD_MUTATIONS = [
   ["setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);", 'setCell(m, C.at, f.cell, false, w, h, .5, .5);', 'set'],            // never mirrored
   ["if (C.face === 'turn') m.rotateOnAxis(Z, f.ang);", '', 'set'],                                                                            // never turned
   ['f.flip = dx < 0; f.ang = Math.atan2(dy, dx);', 'f.flip = dx < 0; f.ang = Math.atan2(dx, dy);', 'set'],                                 // turned the wrong way
+  // 15. the screen's own random numbers
+  ["for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail'])window[n]=egVis(window[n]);", '', 'demo'],     // only emit is covered
+  ['PSys.prototype.emit=egVis(PSys.prototype.emit);', '', 'demo'],                                                                         // the density check draws game numbers
+  ['if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;', '', 'set'],                                                                // the field is ignored
+  ['const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}', 'return f.apply(this,arguments)', 'demo'],   // nothing is swapped
 ];
