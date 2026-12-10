@@ -44,3 +44,6 @@ $('#again').onclick=restart;
 /*H*/ egSfxRoute('pick','ui');
 /*H*/ // 地面發光逐格淡入（kit/core.js 的 egGlowStep）：每次送地面貼圖前先推進淡入中的格子
 /*H*/ {const f=flushTerrain;flushTerrain=function(){egGlowStep();return f.apply(this,arguments)}}if(CONTENT.render&&CONTENT.render.glowFade)egGlowFade(CONTENT.render.glowFade);
+/*H*/ // 短位移（kit/core.js 的 egJoltStep）：每格畫面更新後推進
+/*H*/ {const v=visuals;visuals=Object.assign(function(){const r=v.apply(this,arguments);egJoltStep();return r},v)}
+/*H*/ {const r=resetProps;resetProps=function(){for(const o of egJL)o.egJolt=null;return r.apply(this,arguments)}}

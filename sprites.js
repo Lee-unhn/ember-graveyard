@@ -173,6 +173,8 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     if (pixelOn && state.h) { const ppx = 2 * (camera.position.y / cam.sin) * Math.tan(camera.fov * Math.PI / 360) / state.h; state.step = [ppx, ppx / cam.sin]; }
   }
   // snap a ground position to the low-resolution pixel lattice (screen right and screen up, at the focus distance)
+  // a short jolt (EG.jolt): where the picture is drawn, never where the thing is
+  const J = { x: 0, y: 0, z: 0 }, jolt = (o) => (typeof egJO === 'function' ? egJO(o, J) : J);
   function snap(p) {
     const [sx, sz] = state.step; if (!pixelOn || !sx) return p;
     const a = Math.round((p.x * -cam.gz + p.z * cam.gx) / sx) * sx, b = Math.round((p.x * cam.gx + p.z * cam.gz) / sz) * sz;
@@ -243,7 +245,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       let R = mons.get(e); if (!R) { R = rec(C); R.lx = e.pos.x; R.lz = e.pos.z; mons.set(e, R); }
       R.seen = true; R.dying = e.dying >= 0;
       const mx = e.pos.x - R.lx, mz = e.pos.z - R.lz, mv = dt > 0 && Math.hypot(mx, mz) / dt > .25;
-      show(R, { x: e.pos.x, y: e.pos.y, z: e.pos.z, dx: Math.sin(e.rotY), dz: Math.cos(e.rotY), moving: mv && e.alive, dead: !e.alive, cast: '', castK: 0, hurt: (e.flinch || 0) > R.pf + 1e-9, flash: e.flash > 0, pose: e.alive ? poseOf(e) : '', look: e.egLook }, dt);
+      const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y + j.y, z: e.pos.z + j.z, dx: Math.sin(e.rotY), dz: Math.cos(e.rotY), moving: mv && e.alive, dead: !e.alive, cast: '', castK: 0, hurt: (e.flinch || 0) > R.pf + 1e-9, flash: e.flash > 0, pose: e.alive ? poseOf(e) : '', look: e.egLook }, dt);
       R.pf = e.flinch || 0; R.lx = e.pos.x; R.lz = e.pos.z; e.g.visible = false;
     }
     // a monster that left the list: a dying one finishes its fall animation (and lies for `corpse` seconds), anything else goes at once
@@ -279,8 +281,8 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     for (const R of propRecs) {
       if (R.p.tower) { for (const o of R.g.children) if (o !== R.p.tower.beam) o.visible = false; } else R.g.visible = false;
       const s = R.name = propState(R), S = R.cfg.st[s]; R.m.visible = !!S && !(R.p.tower ? R.p.tower.off : R.p.off); if (!R.m.visible) continue;   // off = hidden by a scene
-      const M = R.cfg.at.meta, w = M.frameW / R.cfg.ppu, h = M.frameH / R.cfg.ppu, p = snap(v3.set(R.p.x, 0, R.p.z));
-      R.cell = pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, 0, p.z); R.m.quaternion.copy(camera.quaternion);
+      const M = R.cfg.at.meta, w = M.frameW / R.cfg.ppu, h = M.frameH / R.cfg.ppu, j = jolt(R.p), p = snap(v3.set(R.p.x + j.x, 0, R.p.z + j.z));
+      R.cell = pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, j.y, p.z); R.m.quaternion.copy(camera.quaternion);
     }
   }
 
