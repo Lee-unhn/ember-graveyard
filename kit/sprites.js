@@ -57,7 +57,8 @@
       for (const b of ['detail', 'glow']) if (g[b] !== undefined && typeof g[b] !== 'boolean') W(w + '.' + b, ' true 或 false'); }
     if (obj(v.fx, C + '.fx')) for (const [k, f] of Object.entries(v.fx)) { const w = C + '.fx.' + k;
       if (!(k in FX)) { warn(w + ' 不是可用的特效（' + Object.keys(FX).join('、') + '），略過'); continue; }
-      if (!obj(f, w)) continue; atl(f, w); keys(f, ['atlas', 'frames', 'fps', 'size', 'blend', 'particles'], w);
+      if (!obj(f, w)) continue; atl(f, w); keys(f, ['atlas', 'frames', 'fps', 'size', 'blend', 'particles', 'dim', 'face'], w);
+      if (f.dim !== undefined && !(num(f.dim) && f.dim >= 0 && f.dim <= 1)) W(w + '.dim', ' 0 到 1 的數字'); if (f.face !== undefined && f.face !== 'flip' && f.face !== 'turn') W(w + '.face', ' "flip" 或 "turn"');
       if (!listOk(f.frames)) W(w + '.frames', '格子清單'); pos(f.fps, w + '.fps'); pos(f.size, w + '.size');
       if (f.blend !== undefined && f.blend !== 'add' && f.blend !== 'alpha') W(w + '.blend', ' "add" 或 "alpha"'); if (f.particles !== undefined && typeof f.particles !== 'boolean') W(w + '.particles', ' true 或 false'); }
     const ps = v.pixelScreen;
@@ -333,34 +334,44 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       const at = A[f.atlas]; if (!(k in FX) || !at) continue;
       const c = cells(f.frames, at, 'CONTENT.sprites.fx.' + k + '.frames'); if (!c.length) continue;
       const blend = f.blend || at.meta.blend || 'add';
-      fxCfg[k] = { at, cells: c, fps: f.fps || 12, size: f.size || FX[k], loop: FOLLOW.includes(k), particles: f.particles === true, mat: mat(at, false, blend === 'alpha' ? 'alpha' : 'add') };
+      fxCfg[k] = { at, cells: c, fps: f.fps || 12, size: f.size || FX[k], loop: FOLLOW.includes(k), particles: f.particles === true, mat: mat(at, false, blend === 'alpha' ? 'alpha' : 'add'),
+        dim: f.dim ?? (blend === 'alpha' ? 1 : .3), face: f.face || '' };   // dim: colour while flashing is reduced; face: turn with the direction of travel
     }
   }
   // o: { pos | follow (anything with .pos and .dead) | beam: [a, b], scale, tint: [r, g, b], ground: object whose scale.x sizes a ground ring }
   function spawn(key, o) {
     const C = fxCfg[key]; if (!C || fxList.length >= 400) return null;
-    const f = { key, C, m: quad(C.mat), t: 0, follow: o.follow || null, pos: o.pos ? o.pos.clone() : null, scale: o.scale || 1, beam: o.beam || null, ground: o.ground || null, cell: C.cells[0] };
-    if (o.tint) tint(f.m, o.tint[0], o.tint[1], o.tint[2]);
+    const f = { key, C, m: quad(C.mat), t: 0, follow: o.follow || null, pos: o.pos ? o.pos.clone() : null, scale: o.scale || 1, beam: o.beam || null, ground: o.ground || null, cell: C.cells[0], tint: o.tint || ONE, flip: false, ang: 0 };
+    shade(f);
     fxList.push(f); placeFx(f); state.fx = fxList.length; state.fxPeak = Math.max(state.fxPeak, fxList.length); return f;
   }
-  const qa = new T.Vector3(), qb = new T.Vector3(), qs = new T.Vector3();
+  const qa = new T.Vector3(), qb = new T.Vector3(), qs = new T.Vector3(), Z = new T.Vector3(0, 0, 1);
+  // the effect's colour: its tint, times `dim` while flashing is reduced (EG.reduceFlashing; additive effects default to 0.3, like the engine's flashes)
+  function shade(f) { const k = typeof egFlashOff !== 'undefined' && egFlashOff ? f.C.dim : 1, c = f.tint; tint(f.m, c[0] * k, c[1] * k, c[2] * k); }
+  // face: which way a followed object moves on screen (its velocity, or its last step), from two projected points; kept while it stands still
+  function heading(f, p) {
+    const v = f.follow.vel; if (v) qb.copy(v).multiplyScalar(.05).add(p); else if (f.lp) qb.copy(p).add(p).sub(f.lp); else qb.copy(p); f.lp = (f.lp || new T.Vector3()).copy(p);
+    qa.copy(p).project(camera); qb.project(camera); const dx = (qb.x - qa.x) * camera.aspect, dy = qb.y - qa.y; if (Math.hypot(dx, dy) < 1e-6) return;
+    f.flip = dx < 0; f.ang = Math.atan2(dy, dx);
+  }
   function placeFx(f) {
     const C = f.C, M = C.at.meta, size = C.size * f.scale * (f.ground ? f.ground.scale.x : 1), w = size, h = size * M.frameH / M.frameW, m = f.m;
-    setCell(m, C.at, f.cell, false, w, h, .5, .5);
+    const p0 = f.follow ? f.follow.pos : f.pos; if (C.face && f.follow && !f.beam && !f.ground) heading(f, p0);
+    setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);
     if (f.beam) {                                                         // stretched from a to b, turned to face the camera
       qa.copy(f.beam[0]); qb.copy(f.beam[1]); camera.getWorldDirection(qs); qs.crossVectors(qs, v3.subVectors(qb, qa)).normalize().multiplyScalar(C.size * f.scale / 2);
       const P = m.geometry.attributes.position; P.setXYZ(0, qa.x + qs.x, qa.y + qs.y, qa.z + qs.z); P.setXYZ(1, qb.x + qs.x, qb.y + qs.y, qb.z + qs.z);
       P.setXYZ(2, qa.x - qs.x, qa.y - qs.y, qa.z - qs.z); P.setXYZ(3, qb.x - qs.x, qb.y - qs.y, qb.z - qs.z); P.needsUpdate = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); return;
     }
     const p = f.follow ? f.follow.pos : f.pos;
-    if (f.ground) { m.position.set(p.x, .06, p.z); m.rotation.set(-Math.PI / 2, 0, 0); } else { m.position.copy(p); m.quaternion.copy(camera.quaternion); }
+    if (f.ground) { m.position.set(p.x, .06, p.z); m.rotation.set(-Math.PI / 2, 0, 0); } else { m.position.copy(p); m.quaternion.copy(camera.quaternion); if (C.face === 'turn') m.rotateOnAxis(Z, f.ang); }
   }
   function updateFx(dt) {
     for (let i = fxList.length - 1; i >= 0; i--) {
       const f = fxList[i], C = f.C, n = C.cells.length; f.t += dt;
       const k = Math.floor(f.t * C.fps), done = f.follow ? f.follow.dead : k >= n;
       if (done) { free(f.m); fxList.splice(i, 1); continue; }
-      f.cell = C.cells[C.loop ? k % n : Math.min(n - 1, k)]; placeFx(f);
+      f.cell = C.cells[C.loop ? k % n : Math.min(n - 1, k)]; placeFx(f); shade(f);
     }
     state.fx = fxList.length;
   }

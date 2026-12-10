@@ -116,6 +116,27 @@ window.__runFields = async (mode) => {
     finally { recs[0].cfg.order = true; recs.forEach((r, i) => { r.h1 = h[i]; }); for (const T of TOWERS) T.lit = false; vis(1); }
   }, 'set');
 
+  // ---------------------------------------------------------------- 10, 11. flipbooks: dimmed while flashing is reduced; following ones turn with their flight
+  const fxOf = (key) => EGSprites.fxList.filter((f) => f.key === key), colr = (f) => +f.m.geometry.attributes.color.array[0].toFixed(3);
+  const shoot1 = (id, x, z) => { releaseCast({ id, target: V(x, z), k: { id, n: 1, mul: 1 } }); vis(1); };
+  test('flipbook dim: additive flipbooks drop to x0.3 while flashing is reduced (dim 1 keeps an effect as it is), and come back', () => {
+    fresh(); story.tier = {}; shoot1('fire', 0, 10); explode(V(3, 3), 1); vis(1);
+    ok(fxOf('fireball').length === 1 && fxOf('explosion').length === 1, 'a fireball and an explosion flipbook'); eq(colr(fxOf('fireball')[0]), 1, 'full colour'); eq(colr(fxOf('explosion')[0]), 1, 'full colour');
+    EG.reduceFlashing(true); vis(1); eq(colr(fxOf('fireball')[0]), 0.3, 'fireball x0.3'); eq(colr(fxOf('explosion')[0]), 0.3, 'explosion x0.3');
+    shoot1('bolt', 10, 0); eq(colr(fxOf('orb')[0]), 1, 'the orb has dim 1: unchanged'); explode(V(-3, 3), 1); vis(0); eq(colr(fxOf('explosion').at(-1)), 0.3, 'a new explosion starts dimmed');
+    EG.reduceFlashing(false); vis(1); ok(fxOf('fireball').concat(fxOf('explosion')).every((f) => colr(f) === 1), 'back to full colour');
+  }, 'set');
+  test('flipbook face: the fireball flipbook mirrors when it flies left on screen; the orb turns to its direction of flight', () => {
+    fresh(); story.tier = {};   // the camera follows the mage from behind: screen right is +x, screen up is -z
+    shoot1('fire', -20, 0); const left = fxOf('fireball')[0]; vis(2); ok(left.flip === true, 'flies left');
+    const u = left.m.geometry.attributes.uv.array; ok(u[0] > u[2], 'left: the cell is drawn mirrored (u runs right to left)'); EG.clearEffects();
+    shoot1('fire', 20, 0); const right = fxOf('fireball')[0]; vis(2); const u2 = right.m.geometry.attributes.uv.array; ok(!right.flip && u2[0] < u2[2], 'right: not mirrored'); EG.clearEffects();
+    const turn = (x, z) => { shoot1('bolt', x, z); vis(2); const f = fxOf('orb')[0], q = camera.quaternion.clone().invert().multiply(f.m.quaternion), e = new THREE.Euler().setFromQuaternion(q); EG.clearEffects(); return e.z * 180 / Math.PI; };
+    near(turn(20, 0), 0, 8, 'orb to the right: about 0 deg'); near(Math.abs(turn(-20, 0)), 180, 8, 'to the left: about 180 deg'); near(turn(0, -20), 90, 25, 'away from the camera (up the screen): about 90 deg');
+    const fb = EGSprites.fxCfg.fireball.face; EGSprites.fxCfg.fireball.face = ''; try { shoot1('fire', -20, 0); vis(2); const uu = fxOf('fireball')[0].m.geometry.attributes.uv.array; ok(uu[0] < uu[2], 'control: without face a left-flying fireball is not mirrored'); }
+    finally { EGSprites.fxCfg.fireball.face = fb; EG.clearEffects(); }
+  }, 'set');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

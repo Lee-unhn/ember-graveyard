@@ -21,4 +21,10 @@ export const FIELD_MUTATIONS = [
   ['c = L ? L.tint : ONE;', 'c = ONE;', 'set'],                                                                                         // the sprite keeps its colour
   // 7. props order
   ['pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time)', 'pickSet(S, R.h1, R.h2, time)', 'set'],          // order ignored
+  // 10, 11. flipbook dim and face
+  ['const k = typeof egFlashOff !== \'undefined\' && egFlashOff ? f.C.dim : 1, c = f.tint;', 'const k = 1, c = f.tint;', 'set'],             // flipbooks stay bright
+  ['placeFx(f); shade(f);', 'placeFx(f);', 'set'],                                                                                           // only the spawn frame is dimmed
+  ["setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);", 'setCell(m, C.at, f.cell, false, w, h, .5, .5);', 'set'],            // never mirrored
+  ["if (C.face === 'turn') m.rotateOnAxis(Z, f.ang);", '', 'set'],                                                                            // never turned
+  ['f.flip = dx < 0; f.ang = Math.atan2(dy, dx);', 'f.flip = dx < 0; f.ang = Math.atan2(dx, dy);', 'set'],                                 // turned the wrong way
 ];

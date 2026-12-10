@@ -16,6 +16,8 @@
   if (SP) {
     SP.actors.spider['pose:attack'] = { frames: [[1, 2], [1, 3]], fps: 8 };                       // 2. a monster's attack pose
     // 7. the towers take their cells in tower order (four different cells while unlit, one animation each while lit)
+    // 10, 11. the fireball flipbook mirrors when it flies left; the orb turns with its flight and keeps its colour while flashing is reduced
+    Object.assign(SP.fx.fireball, { face: 'flip' }); Object.assign(SP.fx.orb, { face: 'turn', dim: 1 });
     SP.props.tower = { atlas: 'props', order: true, unlit: [[1, 3], [0, 0], [0, 3], [1, 1]], lit: { variants: [[[1, 4], [1, 5]], [[0, 4], [0, 5]], [[0, 1]], [[1, 2]]], fps: 4 } };
   }
 })();
