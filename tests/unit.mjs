@@ -8,11 +8,12 @@
 // Then the optional terrain actions and spell extensions (kit/spellkit.js): inert on the demo page, the same fight with and without
 // the module when no new parameter is set, and tests/spellkit.spec.js on a page with the test CONTENT.spellkit.
 // Then the scene switch (EG.enterScene, tests/scene.spec.js) on the demo page, the look page with the test atlases and the spellkit page.
-//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only]
+// Then the engine fields of DEVLOG #55 (tests/fields.spec.js) on the demo page and on a page with every new field set.
+//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only] [--fields-only]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit, fieldsInit } from './lib/browser.mjs';
-import { FIELD_SPRITES } from './lib/field-mutations.mjs';
+
 
 const live = (process.argv.find((a) => a.startsWith('--url=')) || '').slice(6);
 const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only'), sceneOnly = process.argv.includes('--scene-only'), fieldsOnly = process.argv.includes('--fields-only');
@@ -228,10 +229,10 @@ if (!live && !spritesOnly && !lookOnly && !kitOnly && !fieldsOnly || sceneOnly) 
   }
 }
 // ---------------------------------------------------------------- engine fields of DEVLOG timeline #55 (tests/fields.spec.js)
-// 'demo': the demo page, none of the new fields set (every default is what the engine did before); 'set': the test atlases with the
-// new sprite fields (FIELD_SPRITES in tests/lib/field-mutations.mjs) and tests/lib/fields-fixture.js
+// 'demo': the demo page, none of the new fields set (every default is what the engine did before); 'set': the test atlases and the
+// test CONTENT.spellkit, with the new fields added by tests/lib/fields-fixture.js
 if (!live && !spritesOnly && !lookOnly && !kitOnly && !sceneOnly || fieldsOnly) {
-  for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit(FIELD_SPRITES), 'window.EGSprites && EGSprites.state.ready', 1]]) {
+  for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit() + '\n' + spellkitInit(), 'window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on', 1]]) {
     const q = await openPage(url, { init });
     try {
       rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed) && ${ready}`, 60000), `fields(${mode}): page booted`);

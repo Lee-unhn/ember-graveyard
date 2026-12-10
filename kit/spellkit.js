@@ -252,7 +252,7 @@
     const p = projs[projs.length - 1]; if (p && p.kind === 'bolt') adopt(p, {}); return r;
   });
   function detonate(p, i) {
-    skProjs.splice(i, 1); state.special = skProjs.length; p.dead = true; egCur = p.c;
+    skProjs.splice(i, 1); state.special = skProjs.length; p.dead = true; egPE(p, 0, 'detonate'); egCur = p.c;
     if (p.kind === 'fire') { const F = spellP('fire'); explode(p.pos, 1); aoe(p.pos, F.radius, F.damage * fireMul(), 'fire', 0, 'fire');
       if (F.elem === 'fire') terrainBlast(p.pos, 1.6, 'fire'); else area(p.pos.x, p.pos.z, 1.6, F.elem);
       damageProps(p.pos, 1.8, 1, 'fire');
@@ -485,7 +485,7 @@
   function tick(dt) { try { tickStates(dt); tickSweeps(dt); tickStrikes(dt); tickFence(dt); fenceSparks(dt); tickGlows(dt); } catch (e) { state.err = 'frame: ' + (e && e.message); } }
   wrap('updateTerrain', (f0) => function (dt) { const r = f0.apply(this, arguments); tick(dt); return r; });
   function clearAll() {
-    for (const p of skProjs.splice(0)) p.dead = true; sweeps.length = 0;
+    for (const p of skProjs.splice(0)) { p.dead = true; egPE(p, 0, 'clear'); } sweeps.length = 0;
     for (const s of strikes.splice(0)) { scene.remove(s.ring); s.ring.material.dispose(); }
     for (const [, g] of glows) { scene.remove(g.m); g.mat.dispose(); } glows.clear(); fenceT.fill(0); fenceT2.fill(0); if (fenceGlow) glowFence();
     for (const e of enemies) if (e.sk) e.sk.root = e.sk.stun = e.sk.ground = 0;

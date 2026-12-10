@@ -650,6 +650,10 @@ addEventListener('pointerdown', () => { const bus = EG.musicBus(); if (bus && !w
 | `dialogStart` | 對白代號 | 一段對白開始：對白框已打開、遊戲已停（`EG.ui().dialog` 為 `true`），第一句出現之前。代號查不到時也會發，緊接著就是 `dialogEnd` |
 | `sceneEnter`／`sceneLeave` | 場景的 `name` | 進入場景（新場地已鋪好、主角已在 `spawn`）／離開場景（原場地已放回、主角已在 `back`）；見「換場景」 |
 | `dialogEnd` | 對白代號 | 一段對白結束（播完、按「略過」或回標題）：對白框已關、遊戲已恢復，對白結束後要接的流程（例如首領登場）執行之前 |
+| `projSpawn` | `{ proj, kind, cast }` | 一顆火球或雷球出生（已放進 `projs`）。`proj` 是投射物物件本身（有 `pos`、`vel`、`life`、`dead`），`kind` 是 `'fire'`／`'bolt'`，`cast` 是那次施法的紀錄 `{ id, n, mul }`（沒有時 `null`）。`kit/spellkit.js` 之後把它移到自己的清單帶著飛，也是同一顆、不會再報一次 |
+| `projEnd` | `{ proj, kind, cast, why, x, z }` | 同一顆投射物消失，只報一次：`why` 是 `hit`（碰到怪）、`expire`（飛完）、`wall`（出了場地）、`detonate`（`kit/spellkit.js` 帶著飛的那顆引爆）或 `clear`（`EG.clearEffects`、新的一局）；`x`／`z` 是消失的位置。要追蹤場上的投射物時聽這兩個事件，不必包 `projs.push` 或改寫 `dead` |
+| `enemyAttack` | `{ enemy, type }` | 怪物碰到主角、出手打下去的那一刻（傷害照舊由 `hurtPlayer` 算）；像素圖模組用它播 `pose:attack` |
+| `pickup` | `{ x, z, item }` | 走過掉落物、撿進行囊（撿取音效同一刻）；像素圖模組用它播 `fx.pickup` |
 
 每個監聽函式各自包在 `try`／`catch` 裡：丟出例外只會 `console.warn` 一行，後面的監聽函式照跑，遊戲這一格照常走完。
 

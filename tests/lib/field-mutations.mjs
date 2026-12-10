@@ -1,8 +1,13 @@
-// Engine fields of DEVLOG timeline #55: the sprite fields the 'set' page adds to the test atlases, and the defects that the field tests
+// Engine fields of DEVLOG timeline #55: the defects that the field tests
 // (tests/fields.spec.js through node tests/unit.mjs --fields-only) must catch. tests/run-all.mjs plants every defect at once;
 // tests/field-mutations.mjs plants them one at a time. The third field names the page that must notice ('demo' or 'set').
-export const FIELD_SPRITES = {};
+
 export const FIELD_MUTATIONS = [
   // 1. death tips
   ['[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};', '[EG_TERM.gas]:EG_TERM.tipGas};', 'set'],                                              // content tips ignored
+  // 13. projectile spawn and end events
+  ['attachLight(p,0xff7a2e,2.3,8);projs.push(p);egProj(p);', 'attachLight(p,0xff7a2e,2.3,8);projs.push(p);', 'demo'],               // a fireball's spawn is not reported
+  ['function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;', 'function egPE(p,hit,w){', 'demo'],                                       // a projectile ends twice
+  ['projs.splice(i,1);egPE(p,hit);egCur=p.c;', 'projs.splice(i,1);egPE(p);egCur=p.c;', 'demo'],                                       // a hit is reported as expire / wall
+  ["p.dead = true; egPE(p, 0, 'detonate');", 'p.dead = true;', 'set'],                                                                  // spellkit's own fireballs never end
 ];

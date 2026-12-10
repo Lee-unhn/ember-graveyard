@@ -35,6 +35,32 @@ window.__runFields = async (mode) => {
     eq(die(EG_TERM.gas)[1], '提示：' + EG_TERM.tipGas, 'the other engine tips stay'); eq(die('別的死因')[1], '提示：' + EG_TERM.tipDefault, 'default for the rest');
   }, 'set');
 
+  // ---------------------------------------------------------------- 13. projectile spawn and end events
+  const projLog = (fn) => { const L = [], a = (x) => L.push(['spawn', x.proj, x.kind, x.cast]), b = (x) => L.push(['end', x.proj, x.kind, x.cast, x.why]);
+    EG.on('projSpawn', a); EG.on('projEnd', b); try { fn(); } finally { EG.off('projSpawn', a); EG.off('projEnd', b); } return L; };
+  const V = (x, z) => new THREE.Vector3(x, 0, z), still = (e) => { e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 }); return e; };
+  test('projectile events: each fireball and orb reports its spawn (kind, cast record) and exactly one end: hit, expire or clear', () => {
+    fresh(); const e = still(mon('lizard', 0, 8, 50));
+    let L = projLog(() => { releaseCast({ id: 'fire', target: V(0, 8), k: { id: 'fire', n: 7, mul: 1 } }); step(90); });
+    const sp = L.filter((x) => x[0] === 'spawn'), en = L.filter((x) => x[0] === 'end');
+    eq(sp.length, spellP('fire').shots, 'one spawn per fireball'); ok(sp.every((x) => x[2] === 'fire' && x[3] && x[3].n === 7), 'kind and cast record');
+    eq(en.length, sp.length, 'one end per fireball'); ok(sp.every((x) => en.filter((y) => y[1] === x[1]).length === 1), 'each fireball ends once');
+    ok(en.some((x) => x[4] === 'hit') && en.every((x) => ['hit', 'expire'].includes(x[4])), 'hit the monster or flew out: ' + en.map((x) => x[4]).join());
+    eq(projs.length, 0, 'none left');
+    fresh(); L = projLog(() => { releaseCast({ id: 'bolt', target: V(30, 0), k: { id: 'bolt', n: 8, mul: 1 } }); step(100); });
+    eq(L.map((x) => x[0] + ':' + x[2] + ':' + (x[4] || '')).join(), 'spawn:bolt:,end:bolt:expire', 'an orb into empty ground expires');
+    fresh(); L = projLog(() => { releaseCast({ id: 'fire', target: V(-20, 0), k: { id: 'fire', n: 9, mul: 1 } }); step(3); EG.clearEffects(); EG.clearEffects(); });
+    ok(L.filter((x) => x[0] === 'end').every((x) => x[4] === 'clear') && L.filter((x) => x[0] === 'end').length === L.filter((x) => x[0] === 'spawn').length, 'cleared mid-flight: one clear each, not twice');
+    fresh(); player.pos.set(40, 0, 0); L = projLog(() => { releaseCast({ id: 'bolt', target: V(60, 0), k: { id: 'bolt', n: 10, mul: 1 } }); step(40); }); player.pos.set(0, 0, 0);
+    eq(L.filter((x) => x[0] === 'end').map((x) => x[4]).join(), 'wall', 'an orb leaving the arena ends with wall');
+  });
+  test('projectile events: a fireball carried by kit/spellkit.js (pierce) still reports one spawn and one end (detonate)', () => {
+    fresh(); EG.setSpellParams('fire', { pierce: true });
+    const L = projLog(() => { releaseCast({ id: 'fire', target: V(0, 10), k: { id: 'fire', n: 11, mul: 1 } }); step(120); }); EG.resetSpellParams();
+    const sp = L.filter((x) => x[0] === 'spawn'), en = L.filter((x) => x[0] === 'end');
+    ok(sp.length > 0 && en.length === sp.length && en.every((x) => x[4] === 'detonate'), 'spawn ' + sp.length + ', ends ' + en.map((x) => x[4]).join());
+  }, 'set');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }
