@@ -514,15 +514,22 @@ async function fieldsFlow() {
     const L = await p.evaluate(`(() => { clearWorld(); player.pos.set(0, 0, 0); spawnEnemy('lizard', 6, 0, 1); const e = enemies.at(-1); e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 }); e.hp = 1;
       EG.clearEffects(); EG.jolt(e, 'tremble', { secs: 10 }); window.__liz = e; return { x: e.pos.x, z: e.pos.z }; })()`);
     await sleep(200); const ax = W / 2 + 140, ay = H / 2 - 10;
+    const L1 = await p.evaluate(`({ x: __liz.pos.x, z: __liz.pos.z })`); await sleep(300);   // settled (a prop near the spawn point may push it out first)
+    const still = await p.evaluate(`EG.jolting(__liz) && __liz.pos.x === ${L1.x} && __liz.pos.z === ${L1.z}`);   // trembling moves the picture, not the monster
+    const stillWhy = await p.evaluate(`JSON.stringify({ j: EG.jolting(__liz), x: __liz.pos.x, z: __liz.pos.z, x0: ${L1.x}, z0: ${L1.z}, spawn: ${JSON.stringify(L)} })`);
     await p.mouse('mouseMoved', ax, ay); await p.mouse('mousePressed', ax, ay); await p.waitFor(`projs.length > 0 || !__liz.alive`, 3000); await p.mouse('mouseReleased', ax, ay);
     const died = await p.waitFor(`!__liz.alive`, 8000);
-    rep.ok(died && await p.evaluate(`__liz.pos.x === ${L.x} && __liz.pos.z === ${L.z} && __f.fx.has('death')`), 'fields: a trembling lizard in the fireball\'s path is hit where it stands and dies with the death flipbook');
+    rep.ok(still && died && await p.evaluate(`__f.ev.includes('projEnd:hit') && __f.fx.has('death')`), 'fields: a trembling lizard keeps its place, is hit by the fireball and dies with the death flipbook',
+      await p.evaluate(`JSON.stringify({ still: ${stillWhy}, alive: __liz.alive, fx: [...__f.fx], ev: __f.ev.slice(-6) })`));
     await p.evaluate(`clearWorld(); EG.clearEffects(); player.pos.set(0, 0, 0); camSnap = true; dropLoot(new THREE.Vector3(3, 0, 0), 1);
-      window.__route = null; const pk = sfx.pick; sfx.pick = Object.assign(function () { __route = egRt; return pk.apply(this, arguments); }, pk);`);
+      window.__route = null; const pk = sfx.pick, t0 = tone; let inPick = false;   // the route is set inside the engine's own wrapper: read it where the pick sound plays its tones
+      tone = function () { if (inPick) __route = egRt; return t0.apply(this, arguments); }; sfx.pick = Object.assign(function () { inPick = true; try { return pk.apply(this, arguments); } finally { inPick = false; } }, pk);`);
     await p.keyDown('KeyD'); const got = await p.waitFor(`__f.ev.includes('pickup')`, 6000); await p.keyUp('KeyD');
-    rep.ok(got && await p.waitFor(`__f.fx.has('pickup')`, 2000) && await p.evaluate(`__route === 'ui'`), 'fields: walking onto loot plays the pickup flipbook and its sound goes on the ui route');
-    await p.evaluate(`player.maxhp = player.hp = 5; for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) setT(cellOf(player.pos.x + x, player.pos.z + z), TER.LAVA);`);   // setup: lava underfoot
-    rep.ok(await p.waitFor(`!document.querySelector('#dead').hidden`, 15000) && await p.evaluate(`document.querySelector('#deadTip').textContent === '提示：內容包的熔岩提示。'`), 'fields: standing on lava ends the run with the content pack\'s lava tip');
+    rep.ok(got && await p.waitFor(`__f.fx.has('pickup')`, 2000) && await p.evaluate(`__route === 'ui'`), 'fields: walking onto loot plays the pickup flipbook and its sound goes on the ui route',
+      await p.evaluate(`JSON.stringify({ got: ${got}, route: __route, fx: [...__f.fx] })`));
+    await p.evaluate(`player.maxhp = player.hp = 5; for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) setT(cellOf(player.pos.x + x, player.pos.z + z), TER.LAVA, 99);`);   // setup: lava underfoot (lava with no time left cools at once)
+    rep.ok(await p.waitFor(`!document.querySelector('#dead').hidden`, 15000) && await p.evaluate(`document.querySelector('#deadTip').textContent === '提示：內容包的熔岩提示。'`), 'fields: standing on lava ends the run with the content pack\'s lava tip',
+      await p.evaluate(`JSON.stringify({ tip: document.querySelector('#deadTip').textContent, hp: player.hp, tile: TT[cellOf(player.pos.x, player.pos.z)], lava: TER.LAVA })`));
     rep.ok(p.errors.length === 0, 'fields: no console errors', p.errors.slice(0, 3));
   } finally { await p.close(); }
 }
