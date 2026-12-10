@@ -383,7 +383,7 @@ async function runtime() {
   const mem = await waitForMemory();
   console.log(`  (free memory ${mem.toFixed(1)} GB, opening one headless Chrome)`);
   const site = join(work, 'site'); mkdirSync(site, { recursive: true });
-  for (const d of ['kit', 'content']) cpSync(join(ROOT, d), join(site, d), { recursive: true });
+  for (const d of ['kit', 'content', 'vendor']) cpSync(join(ROOT, d), join(site, d), { recursive: true });
   const html0 = read('index.html');
   const tagPair = '<script src="content/demo/story.js"></script>\n<script src="content/demo/world.js"></script>';
   if (!html0.includes(tagPair)) throw new Error('index.html content script tags changed shape');
@@ -436,7 +436,7 @@ async function runtime() {
 
   // ---- control
   const c = await load(base + 'control.html');
-  if (!rep.ok(c.ready && c.exc.length === 0, 'runtime(control): the demo content, split into a temp copy, loads and the title screen is usable', c)) { console.log('  environment cannot load the demo page (CDN offline?); the other runtime checks are skipped'); return; }
+  if (!rep.ok(c.ready && c.exc.length === 0, 'runtime(control): the demo content, split into a temp copy, loads and the title screen is usable', c)) { console.log('  environment cannot load the demo page (vendor/ or content/ not copied?); the other runtime checks are skipped'); return; }
   await prep();
   let f = await p.evaluate('__flow()');
   let b = f.phase === 'boss' ? await p.evaluate(`__boss('dark')`) : null; let e2 = f.phase === 'boss' ? await p.evaluate(`__boss('end')`) : null;

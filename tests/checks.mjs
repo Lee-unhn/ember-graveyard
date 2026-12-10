@@ -25,15 +25,17 @@ function staticChecks() {
   // (since the engine/content split the game is several classic scripts that share one global scope, so the whole page's code is checked together)
   // the former inline game script = every blocking script (content + kit core files + start-up line) shares one scope and is checked as one; each deferred module is wrapped in its own IIFE and is checked on its own
   const dups = (code) => { const f = [...code.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]); return [f.length, [...new Set(f.filter((v, i) => f.indexOf(v) !== i))]]; };
-  const [nShared, dupShared] = dups(pageScripts.filter((s) => s.text && !s.defer).map((s) => s.text).join('\n'));
-  const dupModules = pageScripts.filter((s) => s.text && s.defer).flatMap((s) => dups(s.text)[1].map((n) => `${s.src}:${n}`));
+  // (the pinned libraries in vendor/ are not our code: minified three.js reuses short function names inside its own closures, DEVLOG #156)
+  const [nShared, dupShared] = dups(pageScripts.filter((s) => s.text && !s.defer && !s.vendor).map((s) => s.text).join('\n'));
+  const dupModules = pageScripts.filter((s) => s.text && s.defer && !s.vendor).flatMap((s) => dups(s.text)[1].map((n) => `${s.src}:${n}`));
   rep.ok(dupShared.length === 0 && dupModules.length === 0, `no function declared twice among ${nShared} (shared scope) and within each deferred module`, [...dupShared, ...dupModules]);
   // a plain <script src> blocks parsing until it has downloaded: a 1.2 MB model loaded that way kept the live page in "loading" for 15 s+ (DEVLOG #40)
-  const blocking = pageScripts.filter((s) => s.local && !s.defer && !s.async).map((s) => s.src).filter((s) => statSync(join(ROOT, s)).size > 100 * 1024);
+  // three.js itself is the one exception: kit/core.js builds the scene with it while loading, and it blocked the same way when it came from cdnjs (DEVLOG #156)
+  const blocking = pageScripts.filter((s) => s.local && !s.defer && !s.async && s.src !== 'vendor/three/r128/three.min.js').map((s) => s.src).filter((s) => statSync(join(ROOT, s)).size > 100 * 1024);
   rep.ok(blocking.length === 0, 'no local script over 100 KB loads in a way that blocks the page', blocking);
   // phone controls must not wait for a third-party download: deferred scripts run in document order (DEVLOG #52)
   const srcs = pageScripts.filter((s) => s.defer).map((s) => s.src);
-  rep.ok(srcs.indexOf('kit/controls.js') >= 0 && srcs.slice(0, srcs.indexOf('kit/controls.js')).every((s) => !/^https?:/.test(s)), 'touch controls load before any deferred third-party script', srcs);
+  rep.ok(srcs.indexOf('kit/controls.js') >= 0 && srcs.slice(0, srcs.indexOf('kit/controls.js')).every((s) => !/^(?:https?:)?\/\/|^vendor\//.test(s)), 'touch controls load before any deferred third-party script (vendor/ or another host)', srcs);
   // engine/content split (DEVLOG §4 #40): kit/ must run with any content pack, a content pack must be plain data
   const rd = (dir) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.js')).map((f) => ({ name: `${dir}/${f}`, text: readFileSync(join(ROOT, dir, f), 'utf8') }));
   const kitFiles = rd('kit'), contentFiles = contentScripts(ROOT); // every content/<pack>/*.js on disk plus whatever index.html loads from content/ (breaker finding 5)
@@ -42,7 +44,7 @@ function staticChecks() {
   // the detector must prove it read the pack: strings from the REAL content files, not a fixed word list (breaker finding 3)
   const realProbe = splitViolations([{ name: 'kit/x.js', text: "const a = '燈火守著亡者的夢。火一滅，他們就醒了，而且很餓。'; const b = '星之塔';" }], contentFiles);
   rep.ok(realProbe.length >= 2, `split check reads the real content files: a dialogue line and a tower name copied into kit/ are both caught (${realProbe.length} findings)`, realProbe);
-  const dupDecl = sharedScopeDuplicates(pageScripts.filter((s) => s.text && !s.defer).map((s) => ({ name: s.src || 'inline', text: s.text })));
+  const dupDecl = sharedScopeDuplicates(pageScripts.filter((s) => s.text && !s.defer && !s.vendor).map((s) => ({ name: s.src || 'inline', text: s.text })));
   rep.ok(dupDecl.length === 0, 'no top-level const / let / class declared twice across the shared-scope scripts (a SyntaxError in the browser)', dupDecl);
   // the detector itself must be able to turn red (proved by hand in DEVLOG §4 #40; kept here so it cannot rot into a no-op)
   const probe = splitViolations([{ name: 'kit/x.js', text: "const s = '灰翁';" }], [{ name: 'content/y.js', text: 'window.CONTENT = { f: function () { return new THREE.Mesh(); } };' }]);

@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, writeFile
 import { join, dirname, extname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import vm from 'node:vm';
@@ -35,7 +36,17 @@ const MAX_CODE_BYTES = 214 * 1024 + 768 + 384 + 1024 + 2048;
 // raised to 120 KB for kit/spellkit.js (terrain actions, spell parameters, monster states, events; DEVLOG #53)
 // raised to 128 KB for kit/scene.js (EG.enterScene / EG.leaveScene, about 7 KB; DEVLOG #54)
 const MAX_ONDEMAND_BYTES = 128 * 1024;
-const ALLOWED_HOSTS = new Set(['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.w3.org']);
+// cdnjs.cloudflare.com and cdn.jsdelivr.net left the list when three.js moved into the repo (DEVLOG #156): a CDN URL in the page or in our scripts is red again
+const ALLOWED_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'www.w3.org']);
+// Third-party libraries live in vendor/ instead of a CDN: a CDN file without an integrity check could be swapped and would run in every player's
+// browser (DEVLOG #156). Each one must hash to the value recorded here, and the page must load every one of them from this site.
+// Source: the three@0.128.0 tarball from the npm registry (its published sha512 checked), the same bytes cdnjs and jsdelivr serve for r128.
+export const VENDOR_SHA256 = {
+  'vendor/three/r128/three.min.js': '9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2',
+  'vendor/three/r128/GLTFLoader.js': '5c15967ba830918a9caea6338712c994c354bccd4edc4569bde411c3ec06a3e6',
+};
+// our own code: the local scripts the page loads, without the pinned libraries in vendor/ (three.js came from a CDN and was never in the budget)
+const ownCode = (scripts) => scripts.filter((s) => s.local && !s.vendor && s.text);
 const TEXT_EXT = new Set(['.html', '.md', '.mjs', '.js', '.mmd', '.json', '.txt', '.css', '.yml', '.yaml']);
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
 const SKIP_FILES = new Set(['scripts/private-terms.txt']);
@@ -64,14 +75,14 @@ function walk(dir, out = [], root = dir, ign = ignoredSet(root)) {
 export function staticGates(root) {
   const page = join(root, 'index.html');
   const { html, scripts: pageScripts, localFiles } = pageSources(root);
-  const localText = pageScripts.filter((s) => s.local && s.text).map((s) => s.text).join('\n');
+  const localText = ownCode(pageScripts).map((s) => s.text).join('\n');
   console.log('[static] ' + relative(process.cwd(), page) || page);
 
   // 1. size
   const bytes = Buffer.byteLength(html);
   bytes <= MAX_BYTES ? ok(`size ${bytes} B <= ${MAX_BYTES}`) : bad(`size ${bytes} B > ${MAX_BYTES}`);
   // the game code used to sit inside index.html; after the engine/content split the same budget idea covers page + every local script the page loads (kit/, content/, anything else added later; the model and voice files are data loaded at run time, not counted)
-  const codeBytes = bytes + pageScripts.filter((s) => s.local && s.text).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
+  const codeBytes = bytes + ownCode(pageScripts).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
   codeBytes <= MAX_CODE_BYTES ? ok(`page code (index + every local script) ${codeBytes} B <= ${MAX_CODE_BYTES}`) : bad(`page code ${codeBytes} B > ${MAX_CODE_BYTES}`);
   const kitDir = join(root, 'kit'), onDemand = existsSync(kitDir) ? readdirSync(kitDir).filter((f) => f.endsWith('.js') && !localFiles.includes('kit/' + f)) : [];
   const odBytes = onDemand.reduce((n, f) => n + statSync(join(kitDir, f)).size, 0);
@@ -84,6 +95,17 @@ export function staticGates(root) {
   const hosts = [...(html + '\n' + localText).matchAll(/https?:\/\/([^/"'\s)`]+)/g)].map((m) => m[1]);
   const unknown = [...new Set(hosts.filter((h) => !ALLOWED_HOSTS.has(h)))];
   unknown.length === 0 ? ok(`external hosts all allow-listed (${[...new Set(hosts)].join(', ')})`) : bad(`unexpected hosts: ${unknown.join(', ')}`);
+  // 2b. every script is a file of this site (the font hosts above serve stylesheets and fonts, never code; a protocol-relative //host/x.js counts as another host),
+  // and every library in vendor/ is the pinned file and is the one the page loads (DEVLOG #156)
+  const foreign = pageScripts.filter((s) => s.src && !s.local).map((s) => s.src);
+  foreign.length === 0 ? ok(`every <script src> is a file of this site (${localFiles.length}), none from another host`) : bad(`scripts loaded from another host: ${foreign.join(', ')}`);
+  const vendorUsed = pageScripts.filter((s) => s.vendor).map((s) => s.src);
+  const unpinned = vendorUsed.filter((s) => !VENDOR_SHA256[s]), notLoaded = Object.keys(VENDOR_SHA256).filter((f) => !vendorUsed.includes(f));
+  unpinned.length === 0 && notLoaded.length === 0 ? ok(`the page loads exactly the pinned libraries (${vendorUsed.join(', ')})`) : bad(`vendor scripts without a recorded hash: [${unpinned.join(', ')}]; pinned libraries the page does not load: [${notLoaded.join(', ')}]`);
+  for (const [f, want] of Object.entries(VENDOR_SHA256)) {
+    const p = join(root, f), got = existsSync(p) ? createHash('sha256').update(readFileSync(p)).digest('hex') : 'missing';
+    got === want ? ok(`${f} sha256 ${got.slice(0, 16)} equals the recorded value`) : bad(`${f} sha256 ${got} is not the recorded ${want}`);
+  }
 
   // 3. inline script compiles
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -159,10 +181,11 @@ async function browserProbe(root, liveUrl) {
     const page = ver.find((t) => t.type === 'page');
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((r) => ws.addEventListener('open', r));
-    let id = 0; const pending = new Map(); const errors = [], fontMiss = [];
+    let id = 0; const pending = new Map(); const errors = [], fontMiss = [], scriptUrls = [];
     ws.addEventListener('message', (ev) => {
       const m = JSON.parse(ev.data);
       if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+      if (m.method === 'Network.requestWillBeSent' && m.params.type === 'Script') scriptUrls.push(m.params.request.url);
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
       if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
       if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') {
@@ -178,7 +201,7 @@ async function browserProbe(root, liveUrl) {
       if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
       return r.result.result.value;
     };
-    await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+    await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable'); await send('Network.enable');
     // The game reads lines aloud with the OS speech engine when a line has no recorded voice; that sound bypasses the browser's audio
     // output, so --disable-audio-output cannot silence it. Tests replace speak() with a silent stand-in that still fires start and end
     // (EG_AUDIBLE=1 keeps the real voice). window.__egSpoken counts the lines that would have been read.
@@ -248,6 +271,9 @@ async function browserProbe(root, liveUrl) {
     st.shocksSeen && st.darkTriggered ? ok('boss shockwave and darkness phase triggered') : bad(`boss mechanics shock=${st.shocksSeen} dark=${st.darkTriggered}`);
     st.ending ? ok('ending screen shown') : bad('ending not shown, phase ' + st.phaseEnd);
     errors.length === 0 ? ok('console errors 0') : bad('console errors: ' + errors.slice(0, 5).join(' | '));
+    // at run time too: every script the page fetched (including ones a kit file inserts later) came from the page's own origin (DEVLOG #156)
+    const origin = new URL(url).origin, foreignRun = scriptUrls.filter((u) => !u.startsWith(origin + '/') && !/^(data|blob):/.test(u));
+    scriptUrls.length && foreignRun.length === 0 ? ok(`all ${scriptUrls.length} script requests went to ${origin}`) : bad(`script requests to other hosts: ${foreignRun.slice(0, 5).join(', ') || '(no script requests seen)'}`);
     if (fontMiss.length) console.log(`  NOTE web font did not load (${fontMiss.length}), the page used system fonts: ${fontMiss[0]}`);
     ws.close();
   } catch (e) { bad('probe crashed: ' + e.message); }
@@ -261,7 +287,7 @@ const FONT_URL = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 function selftest() {
   // only the web font may fail quietly: the 3D library, the model loader and look-alike hosts must still count as errors
   const quiet = ['https://fonts.googleapis.com/css2?family=Noto+Sans+TC', 'https://fonts.gstatic.com/s/notosanstc/v1/a.woff2'];
-  const loud = ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
+  const loud = ['http://127.0.0.1:8794/vendor/three/r128/three.min.js', 'http://127.0.0.1:8794/vendor/three/r128/GLTFLoader.js',
     'https://fonts.googleapis.com.evil.example/x.css', 'http://fonts.googleapis.com/css2'];
   quiet.every((u) => FONT_URL.test(u)) && loud.every((u) => !FONT_URL.test(u)) ? ok('only Google Fonts load failures are treated as a note') : bad('font-failure filter lets other hosts through or misses fonts');
   console.log('[selftest] gates must turn red on a poisoned copy');
@@ -277,16 +303,42 @@ function selftest() {
   const budgetTrips = (extra) => {
     const d = mkdtempSync(join(tmpdir(), 'eg-budget-'));
     try {
-      for (const sub of ['kit', 'content']) cpSync(join(ROOT, sub), join(d, sub), { recursive: true, filter: (s) => statSync(s).isDirectory() || s.endsWith('.js') });
+      siteCopy(d);
       writeFileSync(join(d, 'index.html'), readFileSync(join(ROOT, 'index.html'), 'utf8').replace('<script src="kit/character.js" defer></script>', '$&\n<script src="pad.js" defer></script>'));
       writeFileSync(join(d, 'pad.js'), '');
-      const { html, scripts } = pageSources(d), used = Buffer.byteLength(html) + scripts.filter((s) => s.local && s.text).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
+      const { html, scripts } = pageSources(d), used = Buffer.byteLength(html) + ownCode(scripts).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
       writeFileSync(join(d, 'pad.js'), '/*' + 'x'.repeat(MAX_CODE_BYTES - used - 4 + extra) + '*/');
       const b0 = failures; staticGates(d); const n = failures - b0; failures = b0; return n;
     } finally { rmSync(d, { recursive: true, force: true }); }
   };
   const atLimit = budgetTrips(0), overLimit = budgetTrips(1);
   atLimit === 0 && overLimit === 1 ? ok(`code budget: exactly ${MAX_CODE_BYTES} B passes, one byte more fails`) : bad(`code budget gate: at the limit ${atLimit} failures, one byte over ${overLimit} failures (want 0 and 1)`);
+  // scripts only from this site, libraries only as pinned (DEVLOG #156): a clean copy passes, each planted defect turns the gates red
+  const T3 = '<script src="vendor/three/r128/three.min.js"></script>', GL = '<script src="vendor/three/r128/GLTFLoader.js" defer></script>';
+  const vendorTrips = (html, file) => {
+    const d = mkdtempSync(join(tmpdir(), 'eg-vendor-'));
+    try {
+      siteCopy(d); const h0 = readFileSync(join(ROOT, 'index.html'), 'utf8');
+      if (!h0.includes(T3) || !h0.includes(GL)) return -1;
+      writeFileSync(join(d, 'index.html'), html ? html(h0) : h0); if (file) file(d);
+      const b0 = failures; staticGates(d); const n = failures - b0; failures = b0; return n;
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  };
+  const oneByte = (d) => { const p = join(d, 'vendor/three/r128/three.min.js'), b = readFileSync(p), i = b.indexOf('2010-2021'); b[i + 8] = 0x32; writeFileSync(p, b); }; // "2021" -> "2022" in the licence comment: still compiles
+  const cases = [['clean copy', null, null, (n) => n === 0],
+    ['three.js back on cdnjs', (h) => h.replace(T3, '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'), null, (n) => n >= 2],
+    ['GLTFLoader back on jsdelivr', (h) => h.replace(GL, '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" defer></script>'), null, (n) => n >= 2],
+    ['protocol-relative CDN URL', (h) => h.replace(T3, '<script src="//cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'), null, (n) => n >= 2],
+    ['script from the allow-listed font host', (h) => h.replace(GL, GL + '\n<script src="https://fonts.googleapis.com/x.js" defer></script>'), null, (n) => n === 1],
+    ['one byte changed in three.min.js', null, oneByte, (n) => n === 1],
+    ['unpinned library added to vendor/', (h) => h.replace(GL, GL + '\n<script src="vendor/three/r128/extra.js" defer></script>'), (d) => writeFileSync(join(d, 'vendor/three/r128/extra.js'), ''), (n) => n === 1]];
+  for (const [name, html, file, want] of cases) { const n = vendorTrips(html, file); want(n) ? ok(`vendor gate, ${name}: ${n} gate(s) red`) : bad(`vendor gate, ${name}: ${n} gate(s) red`); }
+}
+// a copy of the site with the code the static gates read: index.html, kit/ and content/ scripts, and the vendored libraries
+// (not content/*/models/: the 1.2 MB model data is no page script, and the e-mail pattern of the privacy scan needs about 24 s on it per copy)
+function siteCopy(d) {
+  for (const sub of ['kit', 'content']) cpSync(join(ROOT, sub), join(d, sub), { recursive: true, filter: (s) => !/[\\/]models$/.test(s) && (statSync(s).isDirectory() || s.endsWith('.js')) });
+  cpSync(join(ROOT, 'vendor'), join(d, 'vendor'), { recursive: true });
 }
 
 const args = process.argv.slice(2);

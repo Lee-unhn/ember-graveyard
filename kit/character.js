@@ -1,6 +1,6 @@
 // Skinned mage for Ember Graveyard (P3b).
 // Model and animations: Universal Animation Library by Quaternius, CC0 1.0 (see NOTICE.md), slimmed by scripts/slim_glb.py
-// into CONTENT.modelScript. If the loader or the model is missing (offline, blocked CDN), the page keeps its
+// into CONTENT.modelScript. If the loader or the model is missing (404, download failed), the page keeps its
 // procedural block mage: EGChar.attach() simply never marks the player as skinned.
 (function () {
   'use strict';

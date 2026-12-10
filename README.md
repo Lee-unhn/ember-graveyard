@@ -308,7 +308,7 @@ GitHub Actions runs `npm test` on every push and pull request.
 ## Credits
 
 - Method inspired by a video walkthrough of building top-down 3D spell effects with AI: https://www.youtube.com/watch?v=waaAXPt7RG8 . No footage or assets from the video are used; this project re-implements the idea from scratch.
-- [Three.js](https://threejs.org/) r128 (MIT), loaded from cdnjs. Noto Sans TC / Noto Serif TC via Google Fonts (SIL OFL). See [NOTICE.md](NOTICE.md).
+- [Three.js](https://threejs.org/) r128 (MIT), shipped in `vendor/three/r128/` (no CDN; the files are pinned by hash in `scripts/smoke.mjs`). Noto Sans TC / Noto Serif TC via Google Fonts (SIL OFL). See [NOTICE.md](NOTICE.md).
 - Author: JasonLee ([Lee-unhn](https://github.com/Lee-unhn)). Code under the [MIT License](LICENSE).
 
 ---
@@ -458,5 +458,5 @@ npm test
 ### 致謝與授權
 
 - 方法參考一支示範影片：https://www.youtube.com/watch?v=waaAXPt7RG8 。本專案沒有使用影片中的任何畫面或素材，全部從頭實作。
-- [Three.js](https://threejs.org/) r128（MIT），由 cdnjs 載入；字型 Noto Sans TC／Noto Serif TC 由 Google Fonts 提供（SIL OFL）。詳見 [NOTICE.md](NOTICE.md)。
+- [Three.js](https://threejs.org/) r128（MIT），放在本 repo 的 `vendor/three/r128/`（不從 CDN 載入；檔案雜湊記在 `scripts/smoke.mjs`）；字型 Noto Sans TC／Noto Serif TC 由 Google Fonts 提供（SIL OFL）。詳見 [NOTICE.md](NOTICE.md)。
 - 作者：JasonLee（[Lee-unhn](https://github.com/Lee-unhn)）。程式碼以 [MIT 授權](LICENSE) 釋出。
