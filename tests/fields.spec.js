@@ -163,6 +163,29 @@ window.__runFields = async (mode) => {
   });
   test('screen random numbers: CONTENT.render.visualRandom: true turns them on at load', () => { eq(EG.visualRandom(), true, 'on'); }, 'set');
 
+  // ---------------------------------------------------------------- 5. sound routes
+  // record every connect() made while fn runs: which node feeds which, and the gain each gain node starts at
+  const wires = (fn) => { const P = AudioNode.prototype, c0 = P.connect, L = []; P.connect = function (d, ...a) { L.push([this, d]); return c0.call(this, d, ...a); };
+    try { fn(); } finally { P.connect = c0; } return L; };
+  const routeOf = (L) => { const B = ['warn', 'ui', 'fx'].map((r) => EG.sfxBus(r)); return [...new Set(L.filter(([, d]) => B.includes(d) || d === sfxBus).map(([, d]) => d === sfxBus ? 'direct' : ['warn', 'ui', 'fx'][B.indexOf(d)]))].join('+'); };
+  test('sound routes: three gain-1 routes feed the sound-effect bus; every engine sound goes through one of them (pick: ui, the rest: fx)', () => {
+    initAudio(); ok(AC && sfxBus, 'audio on'); soundOn = true;
+    for (const r of ['warn', 'ui', 'fx']) { const b = EG.sfxBus(r); eq(b.gain.value, 1, r + ' gain 1'); }
+    const L0 = wires(() => EG.sfxBus('fx')); eq(L0.length, 0, 'the routes are built once');
+    const got = {}; for (const k of ['cast', 'whoosh', 'boom', 'zap', 'pick', 'hurt', 'blood']) { lastBoom = -1; got[k] = routeOf(wires(() => k === 'boom' ? sfx.boom(1) : sfx[k]())); }
+    eq(JSON.stringify(got), JSON.stringify({ cast: 'fx', whoosh: 'fx', boom: 'fx', zap: 'fx', pick: 'ui', hurt: 'fx', blood: 'fx' }), 'route per engine sound');
+    eq(routeOf(wires(() => EG.sound('warn', () => tone(440, 440, 0.1, 'sine', 0.1)))), 'warn', 'EG.sound routes a direct tone'); eq(egRt, 'fx', 'and the route is back to fx');
+    const gains = []; const G0 = AC.createGain; AC.createGain = function () { const g = G0.call(this); gains.push(g); return g; };
+    try { tone(500, 500, 0.1, 'sine', 0.123); } finally { AC.createGain = G0; } near(gains[0].gain.value, 0.123, 1e-6, 'a tone keeps its own volume');
+  });
+  test('sound routes: EG.sfxRoute moves a sound to another route, EG.sfxVolume changes one route only; bad values are refused', () => {
+    initAudio(); soundOn = true;
+    try { ok(EG.sfxRoute('hurt', 'warn'), 'hurt -> warn'); eq(routeOf(wires(() => sfx.hurt())), 'warn', 'hurt now on warn'); eq(EG.sfxRoutes().hurt, 'warn', 'listed');
+      ok(EG.sfxVolume('fx', 0.25), 'fx volume'); eq(+EG.sfxBus('fx').gain.value.toFixed(3), 0.25, 'fx at 0.25'); eq(EG.sfxBus('warn').gain.value, 1, 'warn untouched'); eq(EG.sfxBus('ui').gain.value, 1, 'ui untouched');
+      ok(!EG.sfxRoute('hurt', 'loud') && !EG.sfxVolume('ui', -1) && !EG.sfxVolume('nope', 1), 'refused'); }
+    finally { EG.sfxRoute('hurt', 'fx'); EG.sfxVolume('fx', 1); }
+  });
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

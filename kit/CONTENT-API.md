@@ -598,6 +598,18 @@ EG.music(false);
 addEventListener('pointerdown', () => { const bus = EG.musicBus(); if (bus && !window.myScore) window.myScore = startMyScore(bus.context, bus); });
 ```
 
+### 音效分路（Sound-effect routes）
+
+引擎合成的音效（`tone`、`nz`）分成三路再進音效音量：`warn`（預警音）、`ui`（操作回饋）、`fx`（一般音效）。每一路是一個增益節點，預設增益 1，所以音量和分路以前一樣；要在某段時間只壓一般音效（例：耳鳴、慢動作）時調那一路就好，預警音照樣聽得到。
+
+| 呼叫 | 作用 |
+|---|---|
+| `EG.sfxRoute(名字, 路)` | 把 `sfx.<名字>` 這個音效放到 `warn`／`ui`／`fx`。引擎預設：`pick`（撿東西、目標達成）走 `ui`，其餘（`cast`、`whoosh`、`boom`、`zap`、`hurt`、`blood`、`blink`，以及擴充腳本自己加進 `sfx` 的）走 `fx` |
+| `EG.sfxRoutes()` | 目前指定過的分路 `{ 名字: 路 }` |
+| `EG.sound(路, fn)` | 呼叫 `fn()`，期間直接呼叫的 `tone(...)`／`nz(...)` 走這一路（擴充腳本自己合成的預警音包在 `EG.sound('warn', …)` 裡）；回傳 `fn` 的回傳值 |
+| `EG.sfxVolume(路, 音量)` | 那一路的增益（0 以上，1＝不變）；在聲音開始之前設也會記住。只影響那一路 |
+| `EG.sfxBus(路)` | 那一路的 `GainNode`（還沒有聲音環境時 `null`），要接自己的效果器時用 |
+
 ### 後製參數（Post-processing uniforms）
 
 `EGPost.uniforms` 是最後一道合成的 shader 參數，擴充腳本可以每格改（例如做漸變）。**只在畫質「高」（後製開著）時有作用**；畫質低、或沒有顯示卡而自動關掉後製時，畫面直接輸出，這些值不影響畫面。`tMain`、`tSoft`、`tBloom` 是引擎每格填的貼圖，不要改。

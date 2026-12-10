@@ -28,9 +28,9 @@ function applySettings(){DENSITY={low:.4,mid:.7,high:1}[SET.particles]||1;
 applySettings();
 function nz(dur,f0,f1,type,gain,q=1,delay=0){if(!AC||!soundOn||!sfxBus)return;const t=AC.currentTime+delay,s=AC.createBufferSource();s.buffer=noiseBuf;const f=AC.createBiquadFilter();f.type=type;
   f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);f.Q.value=q;const g=AC.createGain();g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
-  s.connect(f).connect(g).connect(sfxBus);s.start(t);s.stop(t+dur)}
+  s.connect(f).connect(g).connect(egBus());s.start(t);s.stop(t+dur)}
 function tone(f0,f1,dur,type,gain,delay=0){if(!AC||!soundOn||!sfxBus)return;const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
-  g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(sfxBus);o.start(t);o.stop(t+dur)}
+  g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(egBus());o.start(t);o.stop(t+dur)}
 const sfx={cast:()=>nz(.22,1800,500,'bandpass',.22,1.2),whoosh:()=>nz(.18,2500,700,'bandpass',.08,2),
   boom:s=>{if(!AC)return;const n=AC.currentTime;if(n-lastBoom<.04)return;lastBoom=n;nz(.35+.5*s,900,50,'lowpass',.55*Math.min(1.2,s),.7);tone(110,40,.3+.3*s,'sine',.3*Math.min(1,s))},
   zap:()=>{for(let i=0;i<4;i++)tone(rand(600,1800),rand(200,500),.04,'square',.05,i*.025);nz(.12,6000,2000,'highpass',.12)},

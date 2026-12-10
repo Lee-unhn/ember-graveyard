@@ -375,3 +375,13 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 火球的火芯與尾焰改抽自己的亂數 egVR，粒子密度、演出多寡不再改變遊戲用的亂數序列；EG.seed(n) 同時重設它。沒開時照舊抽遊戲的亂數（kit/boot.js 包上）
 /*H*/ let egVRon=false,egVR=null;
 /*H*/ function egVis(f,force){const w=function(){if(!egVRon&&!force)return f.apply(this,arguments);const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}};return Object.assign(w,f)}
+/*H*/ // 音效分路：warn（預警音）、ui（操作回饋）、fx（一般音效）三路，各是一個接到音效匯流排的增益節點，預設增益 1（音量和沒分路時一樣）。
+/*H*/ // tone()／nz() 接到目前那一路：sfx.<名字> 播放時查 egRoutes（引擎預設 pick→ui，其餘 fx），EG.sound(路, fn) 期間直接呼叫的也走那一路
+/*H*/ const EG_ROUTES=['warn','ui','fx'],egRoutes={},egVol={warn:1,ui:1,fx:1};let egRt='fx',egBuses=null;
+/*H*/ function egBus(){if(!egBuses||egBuses.ctx!==AC){egBuses={ctx:AC};for(const r of EG_ROUTES){const g=egBuses[r]=AC.createGain();g.gain.value=egVol[r];g.connect(sfxBus)}}return egBuses[egRt]}
+/*H*/ function egSfxRoute(k,r){if(typeof k!=='string'||!EG_ROUTES.includes(r))return!!egW('sfxRoute: unknown route '+r+' (warn, ui, fx)');egRoutes[k]=r;const f=sfx[k];
+/*H*/   if(typeof f==='function'&&!f.egR)sfx[k]=Object.assign(function(){const p=egRt;egRt=egRoutes[k];try{return f.apply(this,arguments)}finally{egRt=p}},f,{egR:1});return true}
+/*H*/ Object.assign(EG,{sfxRoute:egSfxRoute,sfxRoutes:()=>({...egRoutes}),
+/*H*/   sound(r,f){if(!EG_ROUTES.includes(r))return egW('sound: unknown route '+r);const p=egRt;egRt=r;try{return f()}finally{egRt=p}},
+/*H*/   sfxVolume(r,v){if(!EG_ROUTES.includes(r)||!(typeof v==='number'&&v>=0&&isFinite(v)))return!!egW('sfxVolume: route warn/ui/fx and a number >= 0');egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;return true},
+/*H*/   sfxBus:r=>AC&&EG_ROUTES.includes(r)?(egBus(),egBuses[r]):null});

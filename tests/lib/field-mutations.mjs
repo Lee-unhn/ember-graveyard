@@ -32,4 +32,9 @@ export const FIELD_MUTATIONS = [
   ['PSys.prototype.emit=egVis(PSys.prototype.emit);', '', 'demo'],                                                                         // the density check draws game numbers
   ['if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;', '', 'set'],                                                                // the field is ignored
   ['const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}', 'return f.apply(this,arguments)', 'demo'],   // nothing is swapped
+  // 5. sound routes
+  ['o.connect(g).connect(egBus());o.start(t)', 'o.connect(g).connect(sfxBus);o.start(t)', 'demo'],                                      // tones bypass the routes
+  ["egSfxRoute('pick','ui');", '', 'demo'],                                                                                               // pick on the fx route
+  ['egRt=egRoutes[k];try{return f.apply(this,arguments)}finally{egRt=p}', 'egRt=egRoutes[k];return f.apply(this,arguments)', 'demo'],   // the route sticks after a sound
+  ['egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;', 'egVol[r]=v;if(egBuses&&egBuses.ctx===AC)for(const q of EG_ROUTES)egBuses[q].gain.value=v;', 'demo'],   // one volume moves all routes
 ];
