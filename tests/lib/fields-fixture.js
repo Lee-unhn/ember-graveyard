@@ -11,4 +11,9 @@
     Object.defineProperty(C, k, { configurable: true, enumerable: true, get: () => v, set: (x) => { v = x && typeof x === 'object' ? Object.assign(x, add[k]) : x; } });
   }
   window.__EG_FIELDS = add;
+  // sprite fields (the test atlases of tests/lib/sprite-fixture.js are already in CONTENT.sprites)
+  const SP = C.sprites;
+  if (SP) {
+    SP.actors.spider['pose:attack'] = { frames: [[1, 2], [1, 3]], fps: 8 };                       // 2. a monster's attack pose
+  }
 })();

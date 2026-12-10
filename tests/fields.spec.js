@@ -61,6 +61,26 @@ window.__runFields = async (mode) => {
     ok(sp.length > 0 && en.length === sp.length && en.every((x) => x[4] === 'detonate'), 'spawn ' + sp.length + ', ends ' + en.map((x) => x[4]).join());
   }, 'set');
 
+  // ---------------------------------------------------------------- 2. a monster's attack plays pose:attack
+  const attackOnce = (e) => { let hit = null; const f = (a) => { if (a.enemy === e && !hit) hit = EGSprites.debug(e); }, h = player.hp; EG.on('enemyAttack', f);
+    try { e.atk = 0.05; for (let k = 0; k < 30 && !hit; k++) step(1); } finally { EG.off('enemyAttack', f); } return { at: hit, now: EGSprites.debug(e), hurt: player.hp < h }; };
+  test('monster attack: the enemyAttack event fires when a monster strikes, on the demo page too', () => {
+    fresh(); const e = mon('spider', 0.9, 0, 1); e.T = Object.assign({}, e.T, { speed: 0 }); const got = [], f = (a) => got.push(a.type + ':' + (a.enemy === e)); EG.on('enemyAttack', f);
+    try { e.atk = 0.05; step(10); } finally { EG.off('enemyAttack', f); }
+    eq(got.join(), 'spider:true', 'one attack event with the monster');
+  });
+  test('monster attack: a monster with a pose:attack action shows it from the strike for one run of its frames, then goes back', () => {
+    fresh(); const e = mon('spider', 0.9, 0, 1); e.T = Object.assign({}, e.T, { speed: 0 }); step(2);
+    const r = attackOnce(e), M = EGSprites.actorCfg.spider.at.meta;
+    ok(r.hurt, 'the strike hurt the player'); eq(r.now.anim, 'pose:attack', 'pose shown right after the strike');
+    eq(r.now.row * M.cols + r.now.col, M.cols + 2, 'first attack cell (row 1, col 2)');
+    step(9); eq(EGSprites.debug(e).anim, 'pose:attack', 'still the attack pose after 0.15 s'); ok(EGSprites.debug(e).col === 3, 'second attack cell');
+    step(8); ok(EGSprites.debug(e).anim !== 'pose:attack', 'back to idle or walk after 0.28 s (2 frames at 8 fps): ' + EGSprites.debug(e).anim);
+    const keep = EGSprites.actorCfg.spider.an['pose:attack']; delete EGSprites.actorCfg.spider.an['pose:attack'];
+    try { fresh(); const e2 = mon('spider', 0.9, 0, 1); e2.T = Object.assign({}, e2.T, { speed: 0 }); step(2); const r2 = attackOnce(e2); ok(r2.hurt && r2.now.anim !== 'pose:attack' && !e2.egPose, 'control: without pose:attack nothing changes (' + r2.now.anim + ')'); }
+    finally { EGSprites.actorCfg.spider.an['pose:attack'] = keep; }
+  }, 'set');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

@@ -219,6 +219,9 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     x.egPose = { name: String(name), until: time + (typeof secs === 'number' && secs >= 0 ? secs : Infinity) };
     const C = actorCfg[x === player ? 'player' : x.type]; return !!(C && C.an['pose:' + name]);
   }
+  // a monster's attack (engine event enemyAttack) plays its 'pose:attack' once, unless another pose is running
+  function attackPose(a) { const e = a.enemy, C = actorCfg[e.type], S = C && C.an['pose:attack']; if (!S || poseOf(e)) return;
+    const R = mons.get(e); e.egPose = { name: 'attack', until: time + dur(S, R ? R.dir : 'down') }; }
   let you = null; const mons = new Map();
   function releaseRec(R) { free(R.m); freeSh(R.sh); }
   function updateActors(dt) {
@@ -422,6 +425,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const visuals0 = window.visuals; window.visuals = Object.assign(function (dt) { visuals0(dt); update(dt); }, visuals0);
     const cw = window.clearWorld; window.clearWorld = function () { cw.apply(null, arguments); dropMonsters(); clearFx(); };
     const ce = EG.clearEffects; EG.clearEffects = function () { ce.apply(EG, arguments); clearFx(); };
+    EG.on('enemyAttack', attackPose);
     camFrame(); update(0); state.ready = true;
   });
   // tests read what is shown; nothing here changes the game

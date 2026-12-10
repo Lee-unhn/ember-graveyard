@@ -10,4 +10,8 @@ export const FIELD_MUTATIONS = [
   ['function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;', 'function egPE(p,hit,w){', 'demo'],                                       // a projectile ends twice
   ['projs.splice(i,1);egPE(p,hit);egCur=p.c;', 'projs.splice(i,1);egPE(p);egCur=p.c;', 'demo'],                                       // a hit is reported as expire / wall
   ["p.dead = true; egPE(p, 0, 'detonate');", 'p.dead = true;', 'set'],                                                                  // spellkit's own fireballs never end
+  // 2. pose:attack
+  ["if(e.atk<=0){e.atk=.9;egEmit('enemyAttack',{enemy:e,type:e.type});hurtPlayer(", 'if(e.atk<=0){e.atk=.9;hurtPlayer(', 'demo'],          // no attack event
+  ["    EG.on('enemyAttack', attackPose);\n", '', 'set'],                                                                                  // the sprite ignores the attack
+  ['until: time + dur(S, R ? R.dir : \'down\') };', 'until: Infinity };', 'set'],                                                       // the pose never ends
 ];
