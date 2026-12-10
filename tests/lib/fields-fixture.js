@@ -1,0 +1,14 @@
+// Test-only values for the engine fields of DEVLOG timeline #55 (death tips, sound routes, visual random numbers, ground glow fade-in).
+// Injected before any page script (Page.addScriptToEvaluateOnNewDocument), after tests/lib/sprite-fixture.js on the "set" page.
+// The demo content (content/demo/world.js) assigns CONTENT.text and CONTENT.render as whole objects, so the test values are merged
+// in by setters on those two keys: the page still runs its own content, plus these fields.
+(function () {
+  'use strict';
+  const C = (window.CONTENT = window.CONTENT || {});
+  const add = { text: { deathTips: { '測試光柱': '測試提示：光柱落下前地上有圈。', '熔岩': '內容包的熔岩提示。' } } };
+  for (const k of Object.keys(add)) {
+    let v = C[k] && Object.assign(C[k], add[k]);
+    Object.defineProperty(C, k, { configurable: true, enumerable: true, get: () => v, set: (x) => { v = x && typeof x === 'object' ? Object.assign(x, add[k]) : x; } });
+  }
+  window.__EG_FIELDS = add;
+})();
