@@ -2,7 +2,7 @@
 // End-to-end: drive the game only through real keyboard / mouse events (Chrome DevTools Input domain),
 // then read the resulting page state. Setup shortcuts are marked "setup:" and never replace the action under test.
 //   node tests/e2e.mjs [--url=https://...]
-import { serve, openPage, reporter, sleep, spriteInit, lookInit, spellkitInit } from './lib/browser.mjs';
+import { serve, openPage, reporter, sleep, spriteInit, lookInit, spellkitInit, fieldsInit } from './lib/browser.mjs';
 
 const live = (process.argv.find((a) => a.startsWith('--url=')) || '').slice(6);
 const rep = reporter('e2e');
@@ -491,8 +491,44 @@ async function sceneFlow() {
   } finally { await p.close(); }
 }
 
+// engine fields of DEVLOG #55 on the page with every new field set (tests/lib/fields-fixture.js): real clicks and keys only for the action
+// under test. A fireball clicked to the left reports its spawn and end and its flipbook mirrors; a spider that reaches the mage shows its
+// attack pose; a trembling lizard in the fireball's path still takes the hit and dies with the death flipbook; walking onto loot plays the
+// pickup flipbook on the ui sound route; standing on lava ends the run with the content pack's lava tip
+async function fieldsFlow() {
+  const p = await openPage(url, { width: W, height: H, init: fieldsInit() + '\n' + spellkitInit() });
+  try {
+    rep.ok(await p.waitFor(`!document.querySelector('#go').disabled && window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on`, 30000), 'fields: page with every new field boots');
+    await p.clickSel('#go');
+    // setup: no waves, an immortal mage, a record of events, flipbook keys and monster animations every frame
+    await p.evaluate(`waveTimer = 1e9; clearWorld(); player.maxhp = player.hp = 1e9; player.pos.set(0, 0, 0); camSnap = true;
+      window.__f = { ev: [], fx: new Set(), anims: new Set() }; for (const n of ['projSpawn', 'projEnd', 'enemyAttack', 'pickup']) EG.on(n, (x) => __f.ev.push(n + (x && x.why ? ':' + x.why : '')));
+      (function f() { for (const q of EGSprites.fxList) __f.fx.add(q.key + (q.flip ? ':flip' : '')); for (const e of enemies) { const d = EGSprites.debug(e); if (d) __f.anims.add(e.type + ':' + d.anim); } requestAnimationFrame(f); })();`);
+    await sleep(200);
+    await p.mouse('mouseMoved', W / 2 - 220, H / 2); await p.mouse('mousePressed', W / 2 - 220, H / 2);
+    const shot = await p.waitFor(`__f.ev.includes('projSpawn') && __f.fx.has('fireball:flip')`, 5000); await p.mouse('mouseReleased', W / 2 - 220, H / 2);
+    rep.ok(shot, 'fields: a real click to the left spawns a fireball (projSpawn) whose flipbook is mirrored');
+    rep.ok(await p.waitFor(`__f.ev.some((e) => e.startsWith('projEnd:'))`, 8000), 'fields: the fireball reports its end');
+    await p.evaluate(`spawnEnemy('spider', 2, 0, 1); enemies.at(-1).T = Object.assign({}, enemies.at(-1).T, { dmg: 1 });`);   // setup: a spider beside the mage
+    rep.ok(await p.waitFor(`__f.ev.includes('enemyAttack') && __f.anims.has('spider:pose:attack')`, 8000), 'fields: the spider strikes (enemyAttack) and shows its attack pose');
+    const L = await p.evaluate(`(() => { clearWorld(); player.pos.set(0, 0, 0); spawnEnemy('lizard', 6, 0, 1); const e = enemies.at(-1); e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 }); e.hp = 1;
+      EG.clearEffects(); EG.jolt(e, 'tremble', { secs: 10 }); window.__liz = e; return { x: e.pos.x, z: e.pos.z }; })()`);
+    await sleep(200); const ax = W / 2 + 140, ay = H / 2 - 10;
+    await p.mouse('mouseMoved', ax, ay); await p.mouse('mousePressed', ax, ay); await p.waitFor(`projs.length > 0 || !__liz.alive`, 3000); await p.mouse('mouseReleased', ax, ay);
+    const died = await p.waitFor(`!__liz.alive`, 8000);
+    rep.ok(died && await p.evaluate(`__liz.pos.x === ${L.x} && __liz.pos.z === ${L.z} && __f.fx.has('death')`), 'fields: a trembling lizard in the fireball\'s path is hit where it stands and dies with the death flipbook');
+    await p.evaluate(`clearWorld(); EG.clearEffects(); player.pos.set(0, 0, 0); camSnap = true; dropLoot(new THREE.Vector3(3, 0, 0), 1);
+      window.__route = null; const pk = sfx.pick; sfx.pick = Object.assign(function () { __route = egRt; return pk.apply(this, arguments); }, pk);`);
+    await p.keyDown('KeyD'); const got = await p.waitFor(`__f.ev.includes('pickup')`, 6000); await p.keyUp('KeyD');
+    rep.ok(got && await p.waitFor(`__f.fx.has('pickup')`, 2000) && await p.evaluate(`__route === 'ui'`), 'fields: walking onto loot plays the pickup flipbook and its sound goes on the ui route');
+    await p.evaluate(`player.maxhp = player.hp = 5; for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) setT(cellOf(player.pos.x + x, player.pos.z + z), TER.LAVA);`);   // setup: lava underfoot
+    rep.ok(await p.waitFor(`!document.querySelector('#dead').hidden`, 15000) && await p.evaluate(`document.querySelector('#deadTip').textContent === '提示：內容包的熔岩提示。'`), 'fields: standing on lava ends the run with the content pack\'s lava tip');
+    rep.ok(p.errors.length === 0, 'fields: no console errors', p.errors.slice(0, 3));
+  } finally { await p.close(); }
+}
+
 const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7);
-try { if (only === 'keytaps') await keyTapFlow(); else if (only === 'blinksafety') await blinkSafetyFlow(); else if (only === 'sprites') await spriteFlow(); else if (only === 'look') await lookFlow(); else if (only === 'spellkit') await spellkitFlow(); else if (only === 'scene') await sceneFlow(); else { await storyFlow(); await freeFlow(); await terrainFlow(); await menusFlow(); await touchFlow(); await blinkFlow(); await blinkSafetyFlow(); await keyTapFlow(); await sceneFlow(); if (!live) { await spriteFlow(); await lookFlow(); await spellkitFlow(); } } }
+try { if (only === 'keytaps') await keyTapFlow(); else if (only === 'blinksafety') await blinkSafetyFlow(); else if (only === 'sprites') await spriteFlow(); else if (only === 'look') await lookFlow(); else if (only === 'spellkit') await spellkitFlow(); else if (only === 'scene') await sceneFlow(); else if (only === 'fields') await fieldsFlow(); else { await storyFlow(); await freeFlow(); await terrainFlow(); await menusFlow(); await touchFlow(); await blinkFlow(); await blinkSafetyFlow(); await keyTapFlow(); await sceneFlow(); if (!live) { await spriteFlow(); await lookFlow(); await spellkitFlow(); await fieldsFlow(); } } }
 catch (e) { rep.ok(false, 'e2e crashed', e.message); }
 finally { srv?.close(); }
 process.exit(rep.done() ? 1 : 0);
