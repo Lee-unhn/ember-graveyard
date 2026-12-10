@@ -39,7 +39,7 @@ if(!window.CONTENT)throw new Error('CONTENT 未載入：請先載入 content/<�
 /*H*/   objChk(C.combat,'CONTENT.combat',['critChance','critMul','meteorSizeDamage','aoeJitter','meteorSizeRadius','gearDamage','sarcSpawn'],(k,v,w)=>{
 /*H*/     if(k==='sarcSpawn'){if(v!=='mix'&&!(lst(v)&&v.every(x=>['spider','lizard','ghost'].includes(x))))W(w,'"mix"，或 spider／lizard／ghost 組成的非空陣列')}else if(['meteorSizeDamage','aoeJitter','meteorSizeRadius','gearDamage'].includes(k)&&typeof v!=='boolean')W(w,B)});
 /*H*/   objChk(C.loot,'CONTENT.loot',['names','prefixes'],(k,v,w)=>{if(k==='prefixes'){if(!lst(v))W(w,'非空的字串陣列')}else objChk(v,w,['staff','helm','armor','gloves','boots','ring','amulet','lantern'],(k2,v2,w2)=>{if(!lst(v2))W(w2,'非空的字串陣列')})});
-/*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies','visualRandom'],(k,v,w)=>{if(typeof v!=='boolean')W(w,B)});
+/*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies','visualRandom','glowFade'],(k,v,w)=>{if(k==='glowFade'?!egGFok(v):typeof v!=='boolean')W(w,k==='glowFade'?'true、false，或 { secs: 大於 0 的秒數, max: 0 到 1 }':B)});
 /*H*/   if(C.blink!==undefined&&typeof C.blink!=='boolean'&&!isObj(C.blink))W('CONTENT.blink','true、false，或閃現參數的物件');
 /*H*/   if(isObj(C.text)&&C.text.loadTips!==undefined&&!lst(C.text.loadTips))W('CONTENT.text.loadTips','非空的字串陣列');
 /*H*/   if(isObj(C.text)&&C.text.deathTips!==undefined&&!(isObj(C.text.deathTips)&&Object.values(C.text.deathTips).every(str)))W('CONTENT.text.deathTips','物件：{ 死因: 提示字串 }');
@@ -385,3 +385,17 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   sound(r,f){if(!EG_ROUTES.includes(r))return egW('sound: unknown route '+r);const p=egRt;egRt=r;try{return f()}finally{egRt=p}},
 /*H*/   sfxVolume(r,v){if(!EG_ROUTES.includes(r)||!(typeof v==='number'&&v>=0&&isFinite(v)))return!!egW('sfxVolume: route warn/ui/fx and a number >= 0');egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;return true},
 /*H*/   sfxBus:r=>AC&&EG_ROUTES.includes(r)?(egBus(),egBuses[r]):null});
+/*H*/ // 地面發光逐格淡入（CONTENT.render.glowFade 或 EG.glowFade）：減少閃爍開著時，一格開始發光（或換了發光的地形）就從 0 在 secs 秒內升到 max 倍；
+/*H*/ // 沒開減少閃爍時照舊全亮，切換減少閃爍時整片重畫。沒設＝egGK 一律回 1，地面發光的每個像素和原本一樣
+/*H*/ let egGF=null,egGT=null,egGA=null,egGL=[],egGLit=[],egGLast=0,egGOff=false;
+/*H*/ function egGFok(v){return typeof v==='boolean'||!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>k==='secs'&&typeof v.secs==='number'&&v.secs>0&&isFinite(v.secs)||k==='max'&&typeof v.max==='number'&&v.max>=0&&v.max<=1)}
+/*H*/ function egGK(j,t){if(!egGF)return 1;if(!egFlashOff){if(egGT[j]!==t){if(egGT[j]===255)egGLit.push(j);egGT[j]=t}egGA[j]=1;return 1}
+/*H*/   if(egGT[j]!==t){if(egGT[j]===255)egGLit.push(j);egGT[j]=t;egGA[j]=0;egGL.push(j)}return egGA[j]*egGF.max}
+/*H*/ function egGlowFade(v){if(v===undefined)return egGF&&{...egGF};if(!egGFok(v))return egW('glowFade: true, false or { secs > 0, max 0..1 }');
+/*H*/   egGF=v?{secs:.4,max:.5,...(v===true?{}:v)}:null;if(egGF&&!egGT){egGT=new Uint8Array(GN*GN).fill(255);egGA=new Float32Array(GN*GN)}egGL.length=0;egGLast=time;egGOff=egFlashOff;
+/*H*/   if(egGT){egGT.fill(255);egGLit.length=0}for(let i=0;i<GN*GN;i++)if(TP[TT[i]].glow)paintCell(i);return egGF&&{...egGF}}
+/*H*/ function egGlowStep(){if(!egGF)return;const dt=Math.max(0,time-egGLast);egGLast=time;
+/*H*/   if(egFlashOff!==egGOff){egGOff=egFlashOff;for(const j of egGLit)paintCell(j)}
+/*H*/   for(let n=egGLit.length-1;n>=0;n--){const j=egGLit[n];if(!TP[TT[j]].glow){egGT[j]=255;egGA[j]=0;egGLit.splice(n,1)}}
+/*H*/   for(let n=egGL.length-1;n>=0;n--){const j=egGL[n];if(egGT[j]===255){egGL.splice(n,1);continue}egGA[j]=Math.min(1,egGA[j]+dt/egGF.secs);paintCell(j);if(egGA[j]>=1)egGL.splice(n,1)}}
+/*H*/ EG.glowFade=egGlowFade;

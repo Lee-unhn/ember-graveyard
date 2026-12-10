@@ -42,3 +42,5 @@ $('#again').onclick=restart;
 /*H*/ if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;
 /*H*/ // 音效分路的引擎預設（kit/core.js 的 egSfxRoute）：撿到東西的音效走操作回饋，其餘照舊走一般音效
 /*H*/ egSfxRoute('pick','ui');
+/*H*/ // 地面發光逐格淡入（kit/core.js 的 egGlowStep）：每次送地面貼圖前先推進淡入中的格子
+/*H*/ {const f=flushTerrain;flushTerrain=function(){egGlowStep();return f.apply(this,arguments)}}if(CONTENT.render&&CONTENT.render.glowFade)egGlowFade(CONTENT.render.glowFade);
