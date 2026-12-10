@@ -5,7 +5,7 @@
 
 ## 載入順序（index.html 負責）
 
-1. three.js（CDN）
+1. three.js r128（`vendor/three/r128/three.min.js`，放在 repo 內、不從 CDN 載入；`GLTFLoader.js` 同資料夾，以 `defer` 載入）
 2. 內容包的 script（全部先於 `kit/`），每個只做 `window.CONTENT = window.CONTENT || {}` 再補欄位
 3. `kit/core.js`、`world.js`、`combat.js`、`systems.js`、`story.js`、`ui.js`、`boot.js`（一般 script，不加 `defer`，依序執行；頂層 `const`／`let`／`function` 在檔案之間以名稱共用，不是 ES module）
 4. `kit/controls.js` 起的 `defer` 腳本（觸控與改鍵、閃現 `kit/blink.js`、後製、像素角色、光影、地面細節、霧、角色載入器；`blink.js` 要排在 `controls.js` 之後），整份文件解析完才依文件順序執行。像素圖素材模組 `kit/sprites.js`、夜色與光的模組 `kit/look.js`、地形動作與法術擴充的模組 `kit/spellkit.js`、換場景的模組 `kit/scene.js` 不在 `index.html` 裡：最後一支 `kit/character.js` 看到 `CONTENT.sprites`／`CONTENT.look`／`CONTENT.spellkit`／`CONTENT.scenes` 時才把它們加進頁面（見「像素圖素材」「夜色與光」「地形動作與法術擴充」「換場景」）

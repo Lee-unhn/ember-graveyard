@@ -368,7 +368,7 @@ body.on-title .hud{display:none!important}
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="vendor/three/r128/three.min.js"></script>
 <!-- 載入順序：content/demo/ 先、kit/ 後，都是一般 script（不加 defer），依序執行；早於下面的 defer 腳本。
      換內容：把下面兩行 content/demo/ 換成自己的內容包（欄位見 kit/CONTENT-API.md） -->
 <script src="content/demo/story.js"></script>
@@ -390,7 +390,7 @@ body.on-title .hud{display:none!important}
 <script src="kit/mist.js" defer></script>
 <script src="kit/postfx.js" defer></script>
 <!-- 人偶模型延後載入：遊戲先能玩，1.2 MB 的模型下載完才換上（不擋畫面，DEVLOG #40） -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" defer></script>
+<script src="vendor/three/r128/GLTFLoader.js" defer></script>
 <script src="kit/character.js" defer></script>
 <script>
 // 啟動：所有腳本檔都已載入，開主迴圈

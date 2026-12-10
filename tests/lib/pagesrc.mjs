@@ -9,8 +9,10 @@ export function pageSources(root) {
   const tags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
   const scripts = tags.map((m) => {
     const attrs = m[1], src = (attrs.match(/\bsrc="([^"]+)"/) || [])[1] || null;
-    const local = !!src && !/^https?:/.test(src);
-    return { attrs, src, local, defer: /\bdefer\b/.test(attrs), async: /\basync\b/.test(attrs),
+    const local = !!src && !/^(?:https?:)?\/\//.test(src);
+    // vendor/ = third-party libraries kept in the repo (three.js r128): pinned by hash in scripts/smoke.mjs, not game code, so the gates about
+    // our own code (size budget, duplicate names, host scan) skip them (DEVLOG #167)
+    return { attrs, src, local, vendor: local && /^vendor\//.test(src), defer: /\bdefer\b/.test(attrs), async: /\basync\b/.test(attrs),
       text: local ? (existsSync(join(root, src)) ? readFileSync(join(root, src), 'utf8') : null) : src ? null : m[2] };
   });
   return { html, scripts, localFiles: scripts.filter((s) => s.local).map((s) => s.src) };
