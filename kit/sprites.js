@@ -46,7 +46,8 @@
       for (const n of Object.keys(a)) if ((ANIMS.includes(n) || /^(cast|pose):/.test(n)) && a[n] !== undefined && !animOk(a[n])) W(w + '.' + n, '動作：格子清單、{ frames, fps, loop }、{ row, from, to, fps }，或依方向 { down, up, side, left, right }'); }
     if (obj(v.props, C + '.props')) for (const [k, p] of Object.entries(v.props)) { const w = C + '.props.' + k;
       if (!PROPS[k]) { warn(w + ' 不是可用的擺設（' + Object.keys(PROPS).join('、') + '），略過'); continue; }
-      if (!obj(p, w)) continue; atl(p, w); keys(p, ['atlas', 'ppu', 'lit', ...PROPS[k]], w); pos(p.ppu, w + '.ppu');
+      if (!obj(p, w)) continue; atl(p, w); keys(p, ['atlas', 'ppu', 'lit', 'order', ...PROPS[k]], w); pos(p.ppu, w + '.ppu');
+      if (p.order !== undefined && typeof p.order !== 'boolean') W(w + '.order', ' true 或 false');
       if (p[PROPS[k][0]] === undefined) W(w + '.' + PROPS[k][0], '格子（這種擺設的基本樣子）');
       for (const s of PROPS[k]) if (p[s] !== undefined && !setOk(p[s])) W(w + '.' + s, '格子清單（每個擺設固定挑一格）或 { frames, fps } 動畫'); }
     if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow'], w);
@@ -261,9 +262,9 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       const at = A[c.atlas]; if (!PROPS[k] || !at) continue;
       const st = {}; for (const s of PROPS[k]) if (c[s] !== undefined) { const x = fset(c[s], at, 'CONTENT.sprites.props.' + k + '.' + s); if (x) st[s] = x; }
       if (!st[PROPS[k][0]]) continue;
-      const cfg = { at, st, ppu: c.ppu || PPU, mat: mat(at, c.lit !== false) };
+      const cfg = { at, st, ppu: c.ppu || PPU, mat: mat(at, c.lit !== false), order: c.order === true };   // order: the n-th prop of this kind takes the n-th entry
       const list = k === 'tower' ? TOWERS.map((t) => ({ tower: t, x: t.x, z: t.z })) : props.filter((p) => p.kind === k);
-      for (const p of list) { const g = p.tower ? p.tower.beam.parent : p.g; propRecs.push({ kind: k, p, g, cfg, m: quad(cfg.mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 }); }
+      for (const [idx, p] of list.entries()) { const g = p.tower ? p.tower.beam.parent : p.g; propRecs.push({ kind: k, p, g, cfg, idx, m: quad(cfg.mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 }); }
     }
     state.props = propRecs.length;
   }
@@ -277,7 +278,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       if (R.p.tower) { for (const o of R.g.children) if (o !== R.p.tower.beam) o.visible = false; } else R.g.visible = false;
       const s = R.name = propState(R), S = R.cfg.st[s]; R.m.visible = !!S && !(R.p.tower ? R.p.tower.off : R.p.off); if (!R.m.visible) continue;   // off = hidden by a scene
       const M = R.cfg.at.meta, w = M.frameW / R.cfg.ppu, h = M.frameH / R.cfg.ppu, p = snap(v3.set(R.p.x, 0, R.p.z));
-      R.cell = pickSet(S, R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, 0, p.z); R.m.quaternion.copy(camera.quaternion);
+      R.cell = pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, 0, p.z); R.m.quaternion.copy(camera.quaternion);
     }
   }
 

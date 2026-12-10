@@ -19,4 +19,6 @@ export const FIELD_MUTATIONS = [
   ['m.color.copy(u.c0).multiply(', 'm.color.copy(u.c0);(', 'demo'],                                                                   // the 3D tint is lost
   ['k = L ? L.scale : 1, w = M.frameW', 'k = 1, w = M.frameW', 'set'],                                                                  // the sprite keeps its size
   ['c = L ? L.tint : ONE;', 'c = ONE;', 'set'],                                                                                         // the sprite keeps its colour
+  // 7. props order
+  ['pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time)', 'pickSet(S, R.h1, R.h2, time)', 'set'],          // order ignored
 ];

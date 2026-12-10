@@ -102,6 +102,20 @@ window.__runFields = async (mode) => {
     a.flash = 0; EG.enemyLook(a, null); vis(1); eq(EGSprites.debug(a).w, w0, 'reset size'); eq(col(a), '1,1,1', 'reset colour');
   }, 'set');
 
+  // ---------------------------------------------------------------- 7. props.<kind>.order: the n-th prop takes the n-th cell
+  test('prop order: with order the towers show their cells in tower order, whatever their position', () => {
+    fresh(); const recs = EGSprites.propRecs.filter((r) => r.kind === 'tower'), cols = recs[0].cfg.at.meta.cols;
+    const cellOf2 = (rc) => [Math.floor(rc.cell / cols), rc.cell % cols].join(':');
+    eq(recs.length, TOWERS.length, 'one record per tower'); for (const T of TOWERS) { T.lit = false; T.pulse = 0; } vis(1);
+    eq(recs.map(cellOf2).join(), '1:3,0:0,0:3,1:1', 'unlit cells in tower order');
+    const h = recs.map((r) => r.h1); recs.forEach((r, i) => { r.h1 = (i * 0.37 + 0.11) % 1; }); vis(1);
+    eq(recs.map(cellOf2).join(), '1:3,0:0,0:3,1:1', 'the same after the position hashes change (a tower moved)');
+    TOWERS[0].lit = TOWERS[2].lit = true; vis(1); eq(cellOf2(recs[0]).split(':')[0] + ':' + recs[0].name, '1:lit', 'tower 0 lit: its own animation (row 1)'); eq(cellOf2(recs[2]), '0:1', 'tower 2 lit: its own cell');
+    recs[0].cfg.order = false; try { recs.forEach((r) => { r.h1 = 0.05; }); vis(1);
+      ok(recs.filter((r) => r.name === 'unlit').every((r) => cellOf2(r) === '1:3'), 'control: without order every unlit tower takes the entry its position hash picks (here the first)'); }
+    finally { recs[0].cfg.order = true; recs.forEach((r, i) => { r.h1 = h[i]; }); for (const T of TOWERS) T.lit = false; vis(1); }
+  }, 'set');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

@@ -15,5 +15,7 @@
   const SP = C.sprites;
   if (SP) {
     SP.actors.spider['pose:attack'] = { frames: [[1, 2], [1, 3]], fps: 8 };                       // 2. a monster's attack pose
+    // 7. the towers take their cells in tower order (four different cells while unlit, one animation each while lit)
+    SP.props.tower = { atlas: 'props', order: true, unlit: [[1, 3], [0, 0], [0, 3], [1, 1]], lit: { variants: [[[1, 4], [1, 5]], [[0, 4], [0, 5]], [[0, 1]], [[1, 2]]], fps: 4 } };
   }
 })();
