@@ -1,0 +1,81 @@
+// Engine fields of DEVLOG timeline #55: the defects that the field tests
+// (tests/fields.spec.js through node tests/unit.mjs --fields-only) must catch. tests/run-all.mjs plants every defect at once;
+// tests/field-mutations.mjs plants them one at a time. The third field names the page that must notice ('demo' or 'set').
+
+export const FIELD_MUTATIONS = [
+  // 1. death tips
+  ['[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};', '[EG_TERM.gas]:EG_TERM.tipGas};', 'set'],                                              // content tips ignored
+  // 13. projectile spawn and end events
+  ['attachLight(p,0xff7a2e,2.3,8);projs.push(p);egProj(p);', 'attachLight(p,0xff7a2e,2.3,8);projs.push(p);', 'demo'],               // a fireball's spawn is not reported
+  // (egPE's "only once" guard has no defect here: every caller takes the projectile off its list before reporting, so no engine path
+  //  reaches it twice; it stays as a second line of defence, like the blink bound in DEVLOG #154)
+  ['projs.splice(i,1);egPE(p,hit);egCur=p.c;', 'projs.splice(i,1);egPE(p);egCur=p.c;', 'demo'],                                       // a hit is reported as expire / wall
+  ["p.dead = true; egPE(p, 0, 'detonate');", 'p.dead = true;', 'set'],                                                                  // spellkit's own fireballs never end
+  // 2. pose:attack
+  ["if(e.atk<=0){e.atk=.9;egEmit('enemyAttack',{enemy:e,type:e.type});hurtPlayer(", 'if(e.atk<=0){e.atk=.9;hurtPlayer(', 'demo'],          // no attack event
+  ["    EG.on('enemyAttack', attackPose);\n", '', 'set'],                                                                                  // the sprite ignores the attack
+  ['until: time + dur(S, R ? R.dir : \'down\') };', 'until: Infinity };', 'set'],                                                       // the pose never ends
+  // 3. EG.enemyLook
+  ['egInner(e).scale.setScalar(L.scale);', 'egInner(e);', 'demo'],                                                                      // the 3D model never scales
+  ['m.color.copy(u.c0).multiply(', 'm.color.copy(u.c0);(', 'demo'],                                                                   // the 3D tint is lost
+  ['k = L ? L.scale : 1, w = M.frameW', 'k = 1, w = M.frameW', 'set'],                                                                  // the sprite keeps its size
+  ['c = L ? L.tint : ONE;', 'c = ONE;', 'set'],                                                                                         // the sprite keeps its colour
+  // 7. props order
+  ['pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time)', 'pickSet(S, R.h1, R.h2, time)', 'set'],          // order ignored
+  // 10, 11. flipbook dim and face
+  ['const k = typeof egFlashOff !== \'undefined\' && egFlashOff ? f.C.dim : 1, c = f.tint;', 'const k = 1, c = f.tint;', 'set'],             // flipbooks stay bright
+  ['placeFx(f); shade(f);', 'placeFx(f);', 'set'],                                                                                           // only the spawn frame is dimmed
+  ["setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);", 'setCell(m, C.at, f.cell, false, w, h, .5, .5);', 'set'],            // never mirrored
+  ["if (C.face === 'turn') m.rotateOnAxis(Z, f.ang);", '', 'set'],                                                                            // never turned
+  ['f.flip = dx < 0; f.ang = Math.atan2(dy, dx);', 'f.flip = dx < 0; f.ang = Math.atan2(dx, dy);', 'set'],                                 // turned the wrong way
+  // 15. the screen's own random numbers
+  ["for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail'])window[n]=egVis(window[n]);", '', 'demo'],     // only emit is covered
+  ['PSys.prototype.emit=egVis(PSys.prototype.emit);', '', 'demo'],                                                                         // the density check draws game numbers
+  ['if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;', '', 'set'],                                                                // the field is ignored
+  ['const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}', 'return f.apply(this,arguments)', 'demo'],   // nothing is swapped
+  // 5. sound routes
+  ['o.connect(g).connect(egBus());o.start(t)', 'o.connect(g).connect(sfxBus);o.start(t)', 'demo'],                                      // tones bypass the routes
+  ["egSfxRoute('pick','ui');", '', 'demo'],                                                                                               // pick on the fx route
+  ['egRt=egRoutes[k];try{return f.apply(this,arguments)}finally{egRt=p}', 'egRt=egRoutes[k];return f.apply(this,arguments)', 'demo'],   // the route sticks after a sound
+  ['egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;', 'egVol[r]=v;if(egBuses&&egBuses.ctx===AC)for(const q of EG_ROUTES)egBuses[q].gain.value=v;', 'demo'],   // one volume moves all routes
+  // 9. more flipbook keys
+  ["spawn('blinkTo', { pos: at1(b.to.x, b.to.z) }); ", '', 'set'],                                                                        // no flipbook at the blink's end
+  ["if (was && !e.alive) spawn('death',", "if (was && e.alive) spawn('death',", 'set'],                                                    // no death flipbook
+  ["      wrap('dropLoot', (o, a) => quiet(false, () => o.apply(null, a))); }", '      }', 'set'],                                       // loot loses its sparkle
+  ["EG.on('pickup', (p) => spawn('pickup', { pos: at1(p.x, p.z, .5) }));", '', 'set'],                                                    // no pickup flipbook
+  ["b.egFx = 1; spawn('bloodBolt', { follow: b });", 'b.egFx = 1;', 'set'],                                                               // the bolts fly bare
+  ['f.cell = C.cells[C.loop || f.follow ? k % n', 'f.cell = C.cells[C.loop ? k % n', 'set'],                                              // a followed custom effect freezes on its last frame
+  ['CUSTOM = /^custom:[A-Za-z0-9_-]+$/', 'CUSTOM = /^$/', 'set'],                                                                         // custom keys refused
+  ['if (state.active) { EG.pose = pose; EG.fx = fx; }', 'if (state.active) { EG.pose = pose; }', 'set'],                                 // no EG.fx
+  // 14. ground glow fade-in
+  ['if(g){const gj=(.7+.6*JG[q]/255)*egGK(ti,t);', 'if(g){const gj=(.7+.6*JG[q]/255);', 'set'],                                       // the factor is never applied
+  ['egGA[j]=Math.min(1,egGA[j]+dt/egGF.secs);', 'egGA[j]=1;', 'set'],                                                                   // no fade: straight to the cap
+  ['return egGA[j]*egGF.max}', 'return egGA[j]}', 'set'],                                                                               // no cap
+  ['if(egFlashOff!==egGOff){egGOff=egFlashOff;for(const j of egGLit)paintCell(j)}', '', 'set'],                                       // stays dim after flashing is back
+  ['if(!TP[TT[j]].glow){egGT[j]=255;egGA[j]=0;egGLit.splice(n,1)}', 'if(0){}', 'set'],                                                  // a cell glowing again does not fade
+  ['if(CONTENT.render&&CONTENT.render.glowFade)egGlowFade(CONTENT.render.glowFade);', '', 'set'],                                       // the field is ignored
+  ['egGF=v?{secs:.4,max:.5,', 'egGF=v?{secs:.1,max:.5,', 'set'],                                                                       // too fast by default
+  // 4. short jolts
+  ['const r=v.apply(this,arguments);egJoltStep();return r', 'const r=v.apply(this,arguments);return r', 'demo'],                        // jolts never advance
+  ['if(enemies.includes(o)){if(o.egJolt||o.egIn)egInner(o).position.set(d.x,d.y,d.z)}', 'if(enemies.includes(o)){o.g.position.x+=d.x;o.g.position.z+=d.z}', 'demo'],   // the monster itself moves
+  ['for(const o of egJL)o.egJolt=null;return r.apply', 'return r.apply', 'demo'],                                                       // a reset leaves the prop jolting
+  ['if(!(enemies.includes(o)||props.includes(o)&&o.g&&o.pos0))', 'if(!(enemies.includes(o)||props.includes(o)))', 'demo'],              // a fence is accepted
+  ['const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y + j.y,', 'const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y,', 'set'],   // sprite monsters never sink
+  ['R.m.position.set(p.x, j.y, p.z)', 'R.m.position.set(p.x, 0, p.z)', 'set'],                                                          // sprite props never sink
+  // 6. ground.span
+  ['const X = i % GN - i % GN % N, Z = Math.floor(i / GN) - Math.floor(i / GN) % N;', 'const X = i % GN, Z = Math.floor(i / GN);', 'set'],   // each cell of a block picks its own tile
+  ['c, gx % G.N, gz % G.N);', 'c, 0, 0);', 'set'],                                                                                          // every cell shows the tile's top-left part
+  ['const T0 = at.meta.size, S = T0 / N, TS', 'const T0 = at.meta.size, S = T0, TS', 'set'],                                              // the pattern is drawn N times too big
+  ['gt.repeat.set(140 / N, 140 / N)', 'gt.repeat.set(140, 140)', 'set'],                                                                  // the outer ground keeps one tile per metre
+  // 12. bands
+  ['  if (BD.fog) {', '  if (false) {', 'look'],                                                                                           // the fog stays smooth
+  ['m.fragmentShader = m.fragmentShader.replace(BLOOM_AT,', "m.fragmentShader = m.fragmentShader.replace('@@',", 'look'],                    // the bloom stays smooth
+  ['      if (BD.mist) bandMist();', '', 'look'],                                                                                           // the mist stays smooth
+  ['R = px / 2, K = BD.halo || 4;', 'R = px / 2, K = 4;', 'look'],                                                                          // the halo keeps 4 steps
+  ["unit(v.bands.dither, w + '.dither');", '', 'look'],                                                                                     // dither 2 accepted
+  // 8. ground.edges
+  ['paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y);', 'paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N);', 'set'],   // hard square sides
+  ['for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN])', 'for (const j of [i])', 'set'],              // neighbours keep stale sides
+  ['if (th >= .5 * (1 - (d + .5) / w)) continue;', 'if (th >= .5) continue;', 'set'],                                                      // no fall-off: the whole strip dithers evenly
+  ['const th = mk < 0 ? (BAYER', 'const th = true ? (BAYER', 'set'],                                                                       // the mask is ignored
+];

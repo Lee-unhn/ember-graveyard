@@ -95,7 +95,7 @@ $('#rNext').onclick=closeResult;$('#deadTitle').onclick=goTitle;$('#endCredits')
 $('#goContinue').onclick=()=>{const s=readSave();startStory(s?s.act:0,!!s)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!menuOpen&&!dlg&&player.alive)togglePause(true)});
 // 死因與提示、讀取畫面的提示
-const DEATH_TIPS={[EG_TERM.lava]:EG_TERM.tipLava,[EG_TERM.bossShock]:EG_TERM.tipShock,[EG_TERM.gas]:EG_TERM.tipGas};
+const DEATH_TIPS={[EG_TERM.lava]:EG_TERM.tipLava,[EG_TERM.bossShock]:EG_TERM.tipShock,[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};
 const DEFAULT_TIP=EG_TERM.tipDefault;
 const LOAD_TIPS=CONTENT.text.loadTips||['火球打中枯草會點燃整片草地，站在火裡的怪物會一直扣血。','鏈雷打進積水，整片相連的水都會帶電。','墓碑被炸三次會朝反方向倒下，壓死路徑上的怪物。',
   '熔岩碰到積水會凝成黑曜石牆，可以拿來擋路。','藍色磷火墳會連鎖爆炸，引怪物過去再點燃。','1.2 秒內連續地形擊殺，會累積「地形連鎖」。','設定裡可以降低粒子密度、關掉震動與停格。'];

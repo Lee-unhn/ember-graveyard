@@ -12,8 +12,9 @@
   const state = { active: false, ready: false, atlases: 0, actors: 0, props: 0, fx: 0, fxPeak: 0, tiles: false, lowRes: false, scale: 1, w: 0, h: 0, rows: 0, step: [0, 0], failed: [] };
   const ACTORS = ['player', 'spider', 'lizard', 'ghost', 'lord'], ANIMS = ['idle', 'walk', 'cast', 'hurt', 'die'], DIRS = ['down', 'up', 'side', 'left', 'right'];
   const PROPS = { tomb: ['up', 'fallen'], tree: ['up', 'burning', 'burnt'], sarc: ['up', 'broken'], tower: ['unlit', 'lit'] };
-  const FX = { fireball: 1.2, orb: 1.2, explosion: 3, zap: 2, chain: .7, meteor: 2, impact: 5, ring: 1, hit: 1 }; // effect -> default size (world units)
-  const FOLLOW = ['fireball', 'orb', 'meteor', 'ring'];                                                         // these loop while their object lives
+  const FX = { fireball: 1.2, orb: 1.2, explosion: 3, zap: 2, chain: .7, meteor: 2, impact: 5, ring: 1, hit: 1,  // effect -> default size (world units)
+    blinkFrom: 2, blinkTo: 2, blinkPath: .8, death: 1.5, pickup: 1.2, bloodBolt: .8 };                            // custom:<name> keys: 1, played by EG.fx
+  const FOLLOW = ['fireball', 'orb', 'meteor', 'ring', 'bloodBolt'], CUSTOM = /^custom:[A-Za-z0-9_-]+$/;         // these loop while their object lives (so does any effect EG.fx follows)
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), num = (v) => typeof v === 'number' && isFinite(v);
   const warn = (m) => { if (typeof cwarn === 'function') cwarn(m); else console.warn('[content] ' + m); };
 
@@ -46,17 +47,22 @@
       for (const n of Object.keys(a)) if ((ANIMS.includes(n) || /^(cast|pose):/.test(n)) && a[n] !== undefined && !animOk(a[n])) W(w + '.' + n, '動作：格子清單、{ frames, fps, loop }、{ row, from, to, fps }，或依方向 { down, up, side, left, right }'); }
     if (obj(v.props, C + '.props')) for (const [k, p] of Object.entries(v.props)) { const w = C + '.props.' + k;
       if (!PROPS[k]) { warn(w + ' 不是可用的擺設（' + Object.keys(PROPS).join('、') + '），略過'); continue; }
-      if (!obj(p, w)) continue; atl(p, w); keys(p, ['atlas', 'ppu', 'lit', ...PROPS[k]], w); pos(p.ppu, w + '.ppu');
+      if (!obj(p, w)) continue; atl(p, w); keys(p, ['atlas', 'ppu', 'lit', 'order', ...PROPS[k]], w); pos(p.ppu, w + '.ppu');
+      if (p.order !== undefined && typeof p.order !== 'boolean') W(w + '.order', ' true 或 false');
       if (p[PROPS[k][0]] === undefined) W(w + '.' + PROPS[k][0], '格子（這種擺設的基本樣子）');
       for (const s of PROPS[k]) if (p[s] !== undefined && !setOk(p[s])) W(w + '.' + s, '格子清單（每個擺設固定挑一格）或 { frames, fps } 動畫'); }
-    if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow'], w);
+    if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow', 'span', 'edges'], w);
+      if (g.edges !== undefined && typeof g.edges !== 'boolean' && !(obj(g.edges, w + '.edges') && (keys(g.edges, ['width', 'mask'], w + '.edges'), true)
+        && (g.edges.width === undefined || Number.isInteger(g.edges.width) && g.edges.width >= 1) && (g.edges.mask === undefined || Number.isInteger(g.edges.mask) && g.edges.mask >= 0))) W(w + '.edges', 'true、false，或 { width: 1 以上的整數（像素）, mask: 地磚編號 }');
+      if (g.span !== undefined && !(Number.isInteger(g.span) && g.span >= 1 && g.span <= 8)) W(w + '.span', '1 到 8 的整數');
       if (!isObj(g.tiles)) W(w + '.tiles', '物件：{ 地形名: 地磚 }');
       else for (const [k, s] of Object.entries(g.tiles)) { if (k !== 'default' && !(k in TER)) { warn(w + '.tiles.' + k + ' 不是地形名（' + Object.keys(TER).join('、') + '），略過'); continue; }
         if (!setOk(s)) W(w + '.tiles.' + k, '地磚清單（每格依座標固定挑一塊）或 { frames, fps } 動畫'); }
       for (const b of ['detail', 'glow']) if (g[b] !== undefined && typeof g[b] !== 'boolean') W(w + '.' + b, ' true 或 false'); }
     if (obj(v.fx, C + '.fx')) for (const [k, f] of Object.entries(v.fx)) { const w = C + '.fx.' + k;
-      if (!(k in FX)) { warn(w + ' 不是可用的特效（' + Object.keys(FX).join('、') + '），略過'); continue; }
-      if (!obj(f, w)) continue; atl(f, w); keys(f, ['atlas', 'frames', 'fps', 'size', 'blend', 'particles'], w);
+      if (!(k in FX) && !CUSTOM.test(k)) { warn(w + ' 不是可用的特效（' + Object.keys(FX).join('、') + '，或 custom:名字），略過'); continue; }
+      if (!obj(f, w)) continue; atl(f, w); keys(f, ['atlas', 'frames', 'fps', 'size', 'blend', 'particles', 'dim', 'face'], w);
+      if (f.dim !== undefined && !(num(f.dim) && f.dim >= 0 && f.dim <= 1)) W(w + '.dim', ' 0 到 1 的數字'); if (f.face !== undefined && f.face !== 'flip' && f.face !== 'turn') W(w + '.face', ' "flip" 或 "turn"');
       if (!listOk(f.frames)) W(w + '.frames', '格子清單'); pos(f.fps, w + '.fps'); pos(f.size, w + '.size');
       if (f.blend !== undefined && f.blend !== 'add' && f.blend !== 'alpha') W(w + '.blend', ' "add" 或 "alpha"'); if (f.particles !== undefined && typeof f.particles !== 'boolean') W(w + '.particles', ' true 或 false'); }
     const ps = v.pixelScreen;
@@ -170,6 +176,8 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     if (pixelOn && state.h) { const ppx = 2 * (camera.position.y / cam.sin) * Math.tan(camera.fov * Math.PI / 360) / state.h; state.step = [ppx, ppx / cam.sin]; }
   }
   // snap a ground position to the low-resolution pixel lattice (screen right and screen up, at the focus distance)
+  // a short jolt (EG.jolt): where the picture is drawn, never where the thing is
+  const J = { x: 0, y: 0, z: 0 }, jolt = (o) => (typeof egJO === 'function' ? egJO(o, J) : J);
   function snap(p) {
     const [sx, sz] = state.step; if (!pixelOn || !sx) return p;
     const a = Math.round((p.x * -cam.gz + p.z * cam.gx) / sx) * sx, b = Math.round((p.x * cam.gx + p.z * cam.gz) / sz) * sz;
@@ -194,7 +202,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     }
   }
   const rec = (cfg) => ({ cfg, m: quad(cfg.mat), sh: cfg.shadow ? shadow() : null, anim: '', t: 0, dir: 'down', hurt: 0, pf: 0, cell: -1, flip: false, x: 0, y: 0, z: 0 });
-  const dur = (an, dir) => { const s = an && pick(an, dir)[0]; return s ? s.cells.length / s.fps : 0; };
+  const ONE = [1, 1, 1], dur = (an, dir) => { const s = an && pick(an, dir)[0]; return s ? s.cells.length / s.fps : 0; };
   // s: { x, y, z, dx, dz (facing on the ground), moving, dead, cast (spell id or ''), castK (0..1), hurt (true on the frame a hit lands), flash }
   function show(R, s, dt) {
     const C = R.cfg; R.dir = dirOf(s.dx, s.dz, R.dir);
@@ -205,11 +213,11 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     if (a !== R.anim) { R.anim = a; R.t = 0; } else R.t += dt;
     const [S, flip] = pick(C.an[a], R.dir), n = S.cells.length;
     const i = s.cast && /^cast/.test(a) ? Math.min(n - 1, Math.floor(s.castK * n)) : S.loop ? Math.floor(R.t * S.fps) % n : Math.min(n - 1, Math.floor(R.t * S.fps));
-    const M = C.at.meta, w = M.frameW / C.ppu, h = M.frameH / C.ppu, p = snap(v3.set(s.x, 0, s.z));
+    const M = C.at.meta, L = s.look, k = L ? L.scale : 1, w = M.frameW / C.ppu * k, h = M.frameH / C.ppu * k, p = snap(v3.set(s.x, 0, s.z));   // look: EG.enemyLook
     R.cell = S.cells[i]; R.flip = flip; R.x = p.x; R.y = s.y; R.z = p.z; R.w = w; R.h = h;
     setCell(R.m, C.at, R.cell, flip, w, h); R.m.position.set(p.x, s.y, p.z); R.m.quaternion.copy(camera.quaternion);
-    const f = s.flash ? 1 + 2.5 * (typeof egFlashOff !== 'undefined' && egFlashOff ? .3 : 1) : 1; tint(R.m, f, f, f);
-    if (R.sh) { R.sh.position.set(p.x, .03, p.z); R.sh.scale.set(C.shadow * 2, C.shadow, 1); }
+    const f = s.flash ? 1 + 2.5 * (typeof egFlashOff !== 'undefined' && egFlashOff ? .3 : 1) : 1, c = L ? L.tint : ONE; tint(R.m, f * c[0], f * c[1], f * c[2]);
+    if (R.sh) { R.sh.position.set(p.x, .03, p.z); R.sh.scale.set(C.shadow * 2 * k, C.shadow * k, 1); }
   }
   // a pose the content asks for (EGSprites.pose / EG.pose): an extra action 'pose:<name>' shown instead of cast, hurt, walk and idle until it runs out
   const poseOf = (x) => x.egPose && x.egPose.until > time ? x.egPose.name : '';
@@ -219,6 +227,9 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     x.egPose = { name: String(name), until: time + (typeof secs === 'number' && secs >= 0 ? secs : Infinity) };
     const C = actorCfg[x === player ? 'player' : x.type]; return !!(C && C.an['pose:' + name]);
   }
+  // a monster's attack (engine event enemyAttack) plays its 'pose:attack' once, unless another pose is running
+  function attackPose(a) { const e = a.enemy, C = actorCfg[e.type], S = C && C.an['pose:attack']; if (!S || poseOf(e)) return;
+    const R = mons.get(e); e.egPose = { name: 'attack', until: time + dur(S, R ? R.dir : 'down') }; }
   let you = null; const mons = new Map();
   function releaseRec(R) { free(R.m); freeSh(R.sh); }
   function updateActors(dt) {
@@ -237,7 +248,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       let R = mons.get(e); if (!R) { R = rec(C); R.lx = e.pos.x; R.lz = e.pos.z; mons.set(e, R); }
       R.seen = true; R.dying = e.dying >= 0;
       const mx = e.pos.x - R.lx, mz = e.pos.z - R.lz, mv = dt > 0 && Math.hypot(mx, mz) / dt > .25;
-      show(R, { x: e.pos.x, y: e.pos.y, z: e.pos.z, dx: Math.sin(e.rotY), dz: Math.cos(e.rotY), moving: mv && e.alive, dead: !e.alive, cast: '', castK: 0, hurt: (e.flinch || 0) > R.pf + 1e-9, flash: e.flash > 0, pose: e.alive ? poseOf(e) : '' }, dt);
+      const j = jolt(e); show(R, { x: e.pos.x + j.x, y: e.pos.y + j.y, z: e.pos.z + j.z, dx: Math.sin(e.rotY), dz: Math.cos(e.rotY), moving: mv && e.alive, dead: !e.alive, cast: '', castK: 0, hurt: (e.flinch || 0) > R.pf + 1e-9, flash: e.flash > 0, pose: e.alive ? poseOf(e) : '', look: e.egLook }, dt);
       R.pf = e.flinch || 0; R.lx = e.pos.x; R.lz = e.pos.z; e.g.visible = false;
     }
     // a monster that left the list: a dying one finishes its fall animation (and lies for `corpse` seconds), anything else goes at once
@@ -258,9 +269,9 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       const at = A[c.atlas]; if (!PROPS[k] || !at) continue;
       const st = {}; for (const s of PROPS[k]) if (c[s] !== undefined) { const x = fset(c[s], at, 'CONTENT.sprites.props.' + k + '.' + s); if (x) st[s] = x; }
       if (!st[PROPS[k][0]]) continue;
-      const cfg = { at, st, ppu: c.ppu || PPU, mat: mat(at, c.lit !== false) };
+      const cfg = { at, st, ppu: c.ppu || PPU, mat: mat(at, c.lit !== false), order: c.order === true };   // order: the n-th prop of this kind takes the n-th entry
       const list = k === 'tower' ? TOWERS.map((t) => ({ tower: t, x: t.x, z: t.z })) : props.filter((p) => p.kind === k);
-      for (const p of list) { const g = p.tower ? p.tower.beam.parent : p.g; propRecs.push({ kind: k, p, g, cfg, m: quad(cfg.mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 }); }
+      for (const [idx, p] of list.entries()) { const g = p.tower ? p.tower.beam.parent : p.g; propRecs.push({ kind: k, p, g, cfg, idx, m: quad(cfg.mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 }); }
     }
     state.props = propRecs.length;
   }
@@ -273,8 +284,8 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     for (const R of propRecs) {
       if (R.p.tower) { for (const o of R.g.children) if (o !== R.p.tower.beam) o.visible = false; } else R.g.visible = false;
       const s = R.name = propState(R), S = R.cfg.st[s]; R.m.visible = !!S && !(R.p.tower ? R.p.tower.off : R.p.off); if (!R.m.visible) continue;   // off = hidden by a scene
-      const M = R.cfg.at.meta, w = M.frameW / R.cfg.ppu, h = M.frameH / R.cfg.ppu, p = snap(v3.set(R.p.x, 0, R.p.z));
-      R.cell = pickSet(S, R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, 0, p.z); R.m.quaternion.copy(camera.quaternion);
+      const M = R.cfg.at.meta, w = M.frameW / R.cfg.ppu, h = M.frameH / R.cfg.ppu, j = jolt(R.p), p = snap(v3.set(R.p.x + j.x, 0, R.p.z + j.z));
+      R.cell = pickSet(S, R.cfg.order ? (R.idx % S.v.length + .5) / S.v.length : R.h1, R.h2, time); setCell(R.m, R.cfg.at, R.cell, false, w, h); R.m.position.set(p.x, j.y, p.z); R.m.quaternion.copy(camera.quaternion);
     }
   }
 
@@ -283,35 +294,66 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   function buildGround() {
     const g = SP.ground; if (!isObj(g)) return; const at = A[g.atlas]; if (!at) return;
     if (at.meta.kind !== 'tile') return warn('CONTENT.sprites.ground 的圖集要是 tile 種類，地面維持原樣');
-    const S = at.meta.size, TS = GN * S;
-    if (TS > renderer.capabilities.maxTextureSize) return warn('CONTENT.sprites.ground：地磚 ' + S + ' 像素時地面貼圖 ' + TS + ' 超過顯示卡上限，地面維持原樣');
+    // span N: one tile covers N x N cells at the atlas's own pixel size (each cell shows its 1/N part), so the ground texture is N times smaller per side
+    let N = g.span || 1; if (at.meta.size % N) { warn('CONTENT.sprites.ground.span：地磚 ' + at.meta.size + ' 像素不能平分成 ' + N + ' 份，改用 1'); N = 1; }
+    const T0 = at.meta.size, S = T0 / N, TS = GN * S;
+    if (TS > renderer.capabilities.maxTextureSize) return warn('CONTENT.sprites.ground：地磚 ' + T0 + ' 像素、跨 ' + N + ' 格時地面貼圖 ' + TS + ' 超過顯示卡上限，地面維持原樣');
     const spec = {}; for (const [k, s] of Object.entries(g.tiles)) { const x = fset(s, at, 'CONTENT.sprites.ground.tiles.' + k); if (x) spec[k] = x; }
     const fall = spec.default || spec.SOIL || Object.values(spec)[0]; if (!fall) return;
     const byT = []; for (const [k, i] of Object.entries(TER)) byT[i] = spec[k] || (k === 'VOID' ? null : fall);   // VOID (outside a scene) without its own tile: a flat dark tile
     const H1 = new Float32Array(GN * GN), H2 = new Float32Array(GN * GN);
-    for (let i = 0; i < GN * GN; i++) { H1[i] = h2((i % GN) * 7 + 101, Math.floor(i / GN) * 13 + 57); H2[i] = h2((i % GN) * 3 + 911, Math.floor(i / GN) * 5 + 3); }
+    for (let i = 0; i < GN * GN; i++) { const X = i % GN - i % GN % N, Z = Math.floor(i / GN) - Math.floor(i / GN) % N;   // the cells of one N x N block share their tile
+      H1[i] = h2(X * 7 + 101, Z * 13 + 57); H2[i] = h2(X * 3 + 911, Z * 5 + 3); }
     const data = new Uint8Array(TS * TS * 4), tex = new T.DataTexture(data, TS, TS, T.RGBAFormat);
     tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-    Object.assign(G, { on: true, at, S, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
+    Object.assign(G, { on: true, at, S, N, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
     terrMat.map = tex; terrMat.transparent = false; terrMat.needsUpdate = true;
-    // outside the 88 x 88 terrain grid the ground keeps going: give it the soil tile, one tile per unit
-    const c = document.createElement('canvas'); c.width = c.height = S; const cx = c.getContext('2d'), im = cx.createImageData(S, S); paintTile(im.data, S, 0, 0, pickSet(byT[TER.SOIL], 0, 0, 0)); cx.putImageData(im, 0, 0);
-    const gt = new T.CanvasTexture(c); gt.wrapS = gt.wrapT = T.RepeatWrapping; gt.repeat.set(140, 140); gt.magFilter = gt.minFilter = T.NearestFilter; gt.generateMipmaps = false;
+    // outside the 88 x 88 terrain grid the ground keeps going: give it the soil tile, one tile per N units
+    const c = document.createElement('canvas'); c.width = c.height = T0; const cx = c.getContext('2d'), im = cx.createImageData(T0, T0); paintTile(im.data, T0, 0, 0, pickSet(byT[TER.SOIL], 0, 0, 0), 0, 0, T0); cx.putImageData(im, 0, 0);
+    const gt = new T.CanvasTexture(c); gt.wrapS = gt.wrapT = T.RepeatWrapping; gt.repeat.set(140 / N, 140 / N); gt.magFilter = gt.minFilter = T.NearestFilter; gt.generateMipmaps = false;
     ground.material.map = gt; ground.material.needsUpdate = true;
     G.glow = scene.children.find((o) => o.material === glowMat); if (G.glow && g.glow !== true) G.glow.visible = false;
+    // edges: near a side whose neighbour is another terrain, pixels take the neighbour's tile (chance 1/2 at the side, falling to 0 at `width`
+    // pixels in), thresholded by a 4 x 4 Bayer pattern or by the red channel of tile `mask`
+    if (g.edges) { const e = g.edges === true ? {} : g.edges, m = e.mask, nT = at.meta.cols * at.meta.rows;
+      if (m !== undefined && m >= nT) warn('CONTENT.sprites.ground.edges.mask：地磚編號 ' + m + ' 超出圖集（共 ' + nT + ' 塊），改用抖動圖樣');
+      G.edges = { w: Math.min(S >> 1 || 1, e.width || Math.max(1, S >> 2)), mask: m !== undefined && m < nT ? m : -1 }; G.mk = new Uint8Array(GN * GN); }
     G.detail = g.detail === true; state.tiles = true;
   }
-  // copy tile `cell` of the tile atlas into an RGBA buffer `dst` (row length `dw`) at x, y, top row last (textures start at the bottom)
-  function paintTile(dst, dw, x, y, cell) {
-    if (cell < 0) { const S0 = (G.at || A[SP.ground.atlas]).meta.size, c = TP[TER.VOID].col; for (let r = 0; r < S0; r++) for (let k = 0; k < S0; k++) { const d = ((y + r) * dw + x + k) * 4; dst[d] = c[0]; dst[d + 1] = c[1]; dst[d + 2] = c[2]; dst[d + 3] = 255; } return; }
-    const at = G.at || A[SP.ground.atlas], M = at.meta, S = M.size, sx = (cell % M.cols) * S, sy = Math.floor(cell / M.cols) * S, px = at.px;
-    for (let r = 0; r < S; r++) { const s = ((sy + r) * at.W + sx) * 4, d = ((y + S - 1 - r) * dw + x) * 4; for (let k = 0; k < S * 4; k++) dst[d + k] = px[s + k]; }
+  // copy the n x n part (ox, oy: which part, counted in n from the tile's top left) of tile `cell` of the tile atlas into an RGBA buffer `dst`
+  // (row length `dw`) at x, y, top row last (textures start at the bottom); n is one cell (the whole tile unless ground.span cuts it)
+  function paintTile(dst, dw, x, y, cell, ox = 0, oy = 0, n = G.S) {
+    if (cell < 0) { const c = TP[TER.VOID].col; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) { const d = ((y + r) * dw + x + k) * 4; dst[d] = c[0]; dst[d + 1] = c[1]; dst[d + 2] = c[2]; dst[d + 3] = 255; } return; }
+    const at = G.at, M = at.meta, S = M.size, sx = (cell % M.cols) * S + ox * n, sy = Math.floor(cell / M.cols) * S + oy * n, px = at.px;
+    for (let r = 0; r < n; r++) { const s = ((sy + r) * at.W + sx) * 4, d = ((y + n - 1 - r) * dw + x) * 4; for (let k = 0; k < n * 4; k++) dst[d + k] = px[s + k]; }
   }
   const tileFor = (i) => { const s = G.byT[TT[i]]; return s ? pickSet(s, G.H1[i], G.H2[i], time) : -2; };
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  // after paintTile drew cell i at x, y: blend the neighbours' tiles in near its four sides (west, east, north = -z = the tile's top, south)
+  function paintEdge(i, x, y) {
+    const E = G.edges, n = G.S, w = E.w, at = G.at, M = at.meta, S0 = M.size, gx = i % GN, gz = (i / GN) | 0, t = TT[i], dst = G.data, dw = G.TS, px = at.px;
+    if (t === TER.VOID) return;
+    const nb = [gx > 0 ? i - 1 : -1, gx < GN - 1 ? i + 1 : -1, gz > 0 ? i - GN : -1, gz < GN - 1 ? i + GN : -1], src = [];
+    for (let q = 0; q < 4; q++) { const j = nb[q], c = j < 0 || TT[j] === t || TT[j] === TER.VOID ? -1 : G.shown[j];
+      src.push(c < 0 ? -1 : (Math.floor(c / M.cols) * S0 + (((j / GN) | 0) % G.N) * n) * at.W + (c % M.cols) * S0 + (j % GN % G.N) * n); }
+    if (src.every((s) => s < 0)) return;
+    const mk = E.mask, mx = mk < 0 ? 0 : (mk % M.cols) * S0, my = mk < 0 ? 0 : Math.floor(mk / M.cols) * S0;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      const d0 = k, d1 = n - 1 - k, d2 = r, d3 = n - 1 - r; let q = 0, d = d0; if (d1 < d) { q = 1; d = d1; } if (d2 < d) { q = 2; d = d2; } if (d3 < d) { q = 3; d = d3; }
+      if (d >= w || src[q] < 0) continue;
+      const th = mk < 0 ? (BAYER[(r & 3) * 4 + (k & 3)] + .5) / 16 : px[((my + r % S0) * at.W + mx + k % S0) * 4] / 255;
+      if (th >= .5 * (1 - (d + .5) / w)) continue;
+      const s = (src[q] + r * at.W + k) * 4, o = ((y + n - 1 - r) * dw + x + k) * 4; dst[o] = px[s]; dst[o + 1] = px[s + 1]; dst[o + 2] = px[s + 2]; dst[o + 3] = px[s + 3];
+    }
+  }
   function updateGround() {
     if (!G.on) return; const { S, TS, shown, lo, hi } = G; let area = 0; lo.fill(GN); hi.fill(-1);
+    const E = G.edges, mk = G.mk, todo = [];
     for (let i = 0; i < GN * GN; i++) { const c = tileFor(i); if (c === shown[i]) continue; shown[i] = c;
-      const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
+      if (E) { for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN]) if (j >= 0 && j < GN * GN && !mk[j]) { mk[j] = 1; todo.push(j); } continue; }   // a cell's sides change with it
+      const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c, gx % G.N, gz % G.N); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
+    for (const i of todo) { mk[i] = 0; const gx = i % GN, gz = Math.floor(i / GN), x = gx * S, y = (GN - 1 - gz) * S;
+      paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
     for (let z = 0; z < GN; z++) if (hi[z] >= 0) area += hi[z] - lo[z] + 1;
     if (!area) return;
     if (G.full || area > GN * GN * .35) { G.tex.needsUpdate = true; G.full = false; G.up++; return; }
@@ -326,37 +368,47 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   const fxCfg = {}, fxList = [];
   function buildFx() {
     for (const [k, f] of Object.entries(isObj(SP.fx) ? SP.fx : {})) {
-      const at = A[f.atlas]; if (!(k in FX) || !at) continue;
+      const at = A[f.atlas]; if (!(k in FX) && !CUSTOM.test(k) || !at) continue;
       const c = cells(f.frames, at, 'CONTENT.sprites.fx.' + k + '.frames'); if (!c.length) continue;
       const blend = f.blend || at.meta.blend || 'add';
-      fxCfg[k] = { at, cells: c, fps: f.fps || 12, size: f.size || FX[k], loop: FOLLOW.includes(k), particles: f.particles === true, mat: mat(at, false, blend === 'alpha' ? 'alpha' : 'add') };
+      fxCfg[k] = { at, cells: c, fps: f.fps || 12, size: f.size || FX[k] || 1, loop: FOLLOW.includes(k), particles: f.particles === true, mat: mat(at, false, blend === 'alpha' ? 'alpha' : 'add'),
+        dim: f.dim ?? (blend === 'alpha' ? 1 : .3), face: f.face || '' };   // dim: colour while flashing is reduced; face: turn with the direction of travel
     }
   }
   // o: { pos | follow (anything with .pos and .dead) | beam: [a, b], scale, tint: [r, g, b], ground: object whose scale.x sizes a ground ring }
   function spawn(key, o) {
     const C = fxCfg[key]; if (!C || fxList.length >= 400) return null;
-    const f = { key, C, m: quad(C.mat), t: 0, follow: o.follow || null, pos: o.pos ? o.pos.clone() : null, scale: o.scale || 1, beam: o.beam || null, ground: o.ground || null, cell: C.cells[0] };
-    if (o.tint) tint(f.m, o.tint[0], o.tint[1], o.tint[2]);
+    const f = { key, C, m: quad(C.mat), t: 0, follow: o.follow || null, pos: o.pos ? o.pos.clone() : null, scale: o.scale || 1, beam: o.beam || null, ground: o.ground || null, cell: C.cells[0], tint: o.tint || ONE, flip: false, ang: 0 };
+    shade(f);
     fxList.push(f); placeFx(f); state.fx = fxList.length; state.fxPeak = Math.max(state.fxPeak, fxList.length); return f;
   }
-  const qa = new T.Vector3(), qb = new T.Vector3(), qs = new T.Vector3();
+  const qa = new T.Vector3(), qb = new T.Vector3(), qs = new T.Vector3(), Z = new T.Vector3(0, 0, 1);
+  // the effect's colour: its tint, times `dim` while flashing is reduced (EG.reduceFlashing; additive effects default to 0.3, like the engine's flashes)
+  function shade(f) { const k = typeof egFlashOff !== 'undefined' && egFlashOff ? f.C.dim : 1, c = f.tint; tint(f.m, c[0] * k, c[1] * k, c[2] * k); }
+  // face: which way a followed object moves on screen (its velocity, or its last step), from two projected points; kept while it stands still
+  function heading(f, p) {
+    const v = f.follow.vel; if (v) qb.copy(v).multiplyScalar(.05).add(p); else if (f.lp) qb.copy(p).add(p).sub(f.lp); else qb.copy(p); f.lp = (f.lp || new T.Vector3()).copy(p);
+    qa.copy(p).project(camera); qb.project(camera); const dx = (qb.x - qa.x) * camera.aspect, dy = qb.y - qa.y; if (Math.hypot(dx, dy) < 1e-6) return;
+    f.flip = dx < 0; f.ang = Math.atan2(dy, dx);
+  }
   function placeFx(f) {
     const C = f.C, M = C.at.meta, size = C.size * f.scale * (f.ground ? f.ground.scale.x : 1), w = size, h = size * M.frameH / M.frameW, m = f.m;
-    setCell(m, C.at, f.cell, false, w, h, .5, .5);
+    const p0 = f.follow ? f.follow.pos : f.pos; if (C.face && f.follow && !f.beam && !f.ground) heading(f, p0);
+    setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);
     if (f.beam) {                                                         // stretched from a to b, turned to face the camera
       qa.copy(f.beam[0]); qb.copy(f.beam[1]); camera.getWorldDirection(qs); qs.crossVectors(qs, v3.subVectors(qb, qa)).normalize().multiplyScalar(C.size * f.scale / 2);
       const P = m.geometry.attributes.position; P.setXYZ(0, qa.x + qs.x, qa.y + qs.y, qa.z + qs.z); P.setXYZ(1, qb.x + qs.x, qb.y + qs.y, qb.z + qs.z);
       P.setXYZ(2, qa.x - qs.x, qa.y - qs.y, qa.z - qs.z); P.setXYZ(3, qb.x - qs.x, qb.y - qs.y, qb.z - qs.z); P.needsUpdate = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); return;
     }
     const p = f.follow ? f.follow.pos : f.pos;
-    if (f.ground) { m.position.set(p.x, .06, p.z); m.rotation.set(-Math.PI / 2, 0, 0); } else { m.position.copy(p); m.quaternion.copy(camera.quaternion); }
+    if (f.ground) { m.position.set(p.x, .06, p.z); m.rotation.set(-Math.PI / 2, 0, 0); } else { m.position.copy(p); m.quaternion.copy(camera.quaternion); if (C.face === 'turn') m.rotateOnAxis(Z, f.ang); }
   }
   function updateFx(dt) {
     for (let i = fxList.length - 1; i >= 0; i--) {
       const f = fxList[i], C = f.C, n = C.cells.length; f.t += dt;
       const k = Math.floor(f.t * C.fps), done = f.follow ? f.follow.dead : k >= n;
       if (done) { free(f.m); fxList.splice(i, 1); continue; }
-      f.cell = C.cells[C.loop ? k % n : Math.min(n - 1, k)]; placeFx(f);
+      f.cell = C.cells[C.loop || f.follow ? k % n : Math.min(n - 1, k)]; placeFx(f); shade(f);
     }
     state.fx = fxList.length;
   }
@@ -390,6 +442,14 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       if (has('meteor')) for (const r of rocks) r.mesh.visible = false;
     });
     if (fxCfg.ring) wrap('startBlood', (o, a) => { o.apply(null, a); const r = rites[rites.length - 1]; if (!fxCfg.ring.particles) r.mesh.visible = false; spawn('ring', { follow: r, ground: r.mesh }); });
+    // blink ends and path, a monster falling, loot picked up, the blood rite's bolts (each while it flies)
+    const at1 = (x, z, y = 1) => new T.Vector3(x, y, z);
+    EG.on('blink', (b) => { spawn('blinkFrom', { pos: at1(b.from.x, b.from.z) }); spawn('blinkTo', { pos: at1(b.to.x, b.to.z) }); spawn('blinkPath', { beam: [at1(b.from.x, b.from.z), at1(b.to.x, b.to.z)] }); });
+    EG.on('pickup', (p) => spawn('pickup', { pos: at1(p.x, p.z, .5) }));
+    if (fxCfg.death) { wrap('killEnemy', (o, a) => { const e = a[0], was = !!e && e.alive; const r = quiet(has('death'), () => o.apply(null, a)); if (was && !e.alive) spawn('death', { pos: at1(e.pos.x, e.pos.z, .5) }); return r; });
+      wrap('dropLoot', (o, a) => quiet(false, () => o.apply(null, a))); }   // the death flipbook replaces the death burst; dropped loot keeps its sparkle
+    if (fxCfg.bloodBolt) wrap('updateRites', (o, a) => { const r = quiet(has('bloodBolt') || muted, () => o.apply(null, a));
+      for (const R of rites) for (const b of R.bolts) if (!b.egFx && !b.dead) { b.egFx = 1; spawn('bloodBolt', { follow: b }); } return r; });
     if (fxCfg.hit) wrap('dealDamage', (o, a) => { const e = a[0], was = !!e && e.alive; o.apply(null, a); if (was) spawn('hit', { pos: v3.set(e.pos.x, e.T.float ? 1.6 : .8, e.pos.z) }); });
   }
 
@@ -422,6 +482,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const visuals0 = window.visuals; window.visuals = Object.assign(function (dt) { visuals0(dt); update(dt); }, visuals0);
     const cw = window.clearWorld; window.clearWorld = function () { cw.apply(null, arguments); dropMonsters(); clearFx(); };
     const ce = EG.clearEffects; EG.clearEffects = function () { ce.apply(EG, arguments); clearFx(); };
+    EG.on('enemyAttack', attackPose);
     camFrame(); update(0); state.ready = true;
   });
   // tests read what is shown; nothing here changes the game
@@ -430,6 +491,14 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const M = (R.cfg.at || {}).meta, c = R.cell;
     return { anim: R.anim || R.name, dir: R.dir, cell: c, row: M ? Math.floor(c / M.cols) : -1, col: M ? c % M.cols : -1, flip: !!R.flip, visible: R.m.visible, x: R.m.position.x, y: R.m.position.y, z: R.m.position.z, w: R.w, h: R.h, mesh: R.m };
   }
-  if (state.active) EG.pose = pose;
-  window.EGSprites = { state, validate, debug, snap, actorCfg, fxCfg, fxList, propRecs, ground: G, tileFor: (i) => (G.on ? tileFor(i) : -1), shown: (i) => (G.on ? G.shown[i] : -1), pool, update, pose };
+  // EG.fx(key, { pos | follow | from + to, scale, tint }): play a flipbook of CONTENT.sprites.fx (an engine key or custom:<name>) at a point
+  // ({ x, y, z } or [x, y, z]), on an object with .pos (looped until its .dead), or stretched from one point to another
+  const vec = (p) => (Array.isArray(p) ? new T.Vector3(p[0], p[1], p[2]) : new T.Vector3(p.x, p.y || 0, p.z));
+  function fx(key, o = {}) {
+    if (!fxCfg[key]) { warn('EG.fx：CONTENT.sprites.fx 沒有 ' + key + '（或圖集讀不到），略過'); return null; }
+    const q = { scale: o.scale, tint: o.tint }; if (o.follow && o.follow.pos) q.follow = o.follow; else if (o.from && o.to) q.beam = [vec(o.from), vec(o.to)]; else if (o.pos) q.pos = vec(o.pos); else return null;
+    return spawn(key, q);
+  }
+  if (state.active) { EG.pose = pose; EG.fx = fx; }
+  window.EGSprites = { state, validate, debug, snap, actorCfg, fxCfg, fxList, propRecs, ground: G, tileFor: (i) => (G.on ? tileFor(i) : -1), shown: (i) => (G.on ? G.shown[i] : -1), pool, update, pose, fx };
 })();

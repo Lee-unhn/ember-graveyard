@@ -39,9 +39,10 @@ if(!window.CONTENT)throw new Error('CONTENT 未載入：請先載入 content/<�
 /*H*/   objChk(C.combat,'CONTENT.combat',['critChance','critMul','meteorSizeDamage','aoeJitter','meteorSizeRadius','gearDamage','sarcSpawn'],(k,v,w)=>{
 /*H*/     if(k==='sarcSpawn'){if(v!=='mix'&&!(lst(v)&&v.every(x=>['spider','lizard','ghost'].includes(x))))W(w,'"mix"，或 spider／lizard／ghost 組成的非空陣列')}else if(['meteorSizeDamage','aoeJitter','meteorSizeRadius','gearDamage'].includes(k)&&typeof v!=='boolean')W(w,B)});
 /*H*/   objChk(C.loot,'CONTENT.loot',['names','prefixes'],(k,v,w)=>{if(k==='prefixes'){if(!lst(v))W(w,'非空的字串陣列')}else objChk(v,w,['staff','helm','armor','gloves','boots','ring','amulet','lantern'],(k2,v2,w2)=>{if(!lst(v2))W(w2,'非空的字串陣列')})});
-/*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies'],(k,v,w)=>{if(typeof v!=='boolean')W(w,B)});
+/*H*/   objChk(C.render,'CONTENT.render',['shadowTransparentBodies','visualRandom','glowFade'],(k,v,w)=>{if(k==='glowFade'?!egGFok(v):typeof v!=='boolean')W(w,k==='glowFade'?'true、false，或 { secs: 大於 0 的秒數, max: 0 到 1 }':B)});
 /*H*/   if(C.blink!==undefined&&typeof C.blink!=='boolean'&&!isObj(C.blink))W('CONTENT.blink','true、false，或閃現參數的物件');
 /*H*/   if(isObj(C.text)&&C.text.loadTips!==undefined&&!lst(C.text.loadTips))W('CONTENT.text.loadTips','非空的字串陣列');
+/*H*/   if(isObj(C.text)&&C.text.deathTips!==undefined&&!(isObj(C.text.deathTips)&&Object.values(C.text.deathTips).every(str)))W('CONTENT.text.deathTips','物件：{ 死因: 提示字串 }');
 /*H*/   if(bad.length)throw new Error('CONTENT 不完整：'+bad.join('；'));
 /*H*/   for(const k of ['speakers','portraits','dialog'])if(!isObj(C[k])){cwarn('CONTENT.'+k+' 沒有給：'+(k==='dialog'?'所有對白略過':k==='speakers'?'說話者名字留空':'頭像留空'));C[k]={}}
 /*H*/   for(const [id,sp] of Object.entries(C.speakers)){const s=isObj(sp)?sp:(C.speakers[id]={});if(typeof s.n!=='string')s.n='';if(typeof s.c!=='string')s.c='#ffffff';if(!num(s.pitch))s.pitch=1;if(!num(s.rate))s.rate=1}
@@ -305,7 +306,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 擴充腳本介面 window.EG（kit/ 之後載入的 script 用，見 CONTENT-API.md）：法術參數、事件、暫停
 /*H*/ // egCur＝正在處理的那一次施法（tryCast 建的紀錄，傷害乘 mul）；egChainTone＝地形連鎖提示音（內容可換）；EG_ENUM＝字串參數可用的值
 /*H*/ let egCur=null,egN=0;function egChainTone(n){const f=440*Math.pow(1.06,Math.min(n,20));tone(f,f*1.5,.14,'triangle',.12)}const EG_ENUM={pattern:['scatter','arc']};
-/*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd sceneEnter sceneLeave'.split(' ');let egHeld=false;
+/*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd sceneEnter sceneLeave projSpawn projEnd enemyAttack pickup'.split(' ');let egHeld=false;
 /*H*/ // egQ＝施法動作中按下的招式與當時的動作（動作結束那格施放）；egMusicOff＝擴充腳本關掉內建音樂
 /*H*/ let egQ=[],egMusicOff=false;
 /*H*/ // 結局畫面擋輸入、組合鍵不施法、新局歸零、減少閃光（DEVLOG #49）
@@ -338,9 +339,10 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   reserveKey(c,l){if(typeof c!=='string'||!c)return egW('reserveKey: not a key code: '+c);EG_RK[c]=String(l||c);
 /*H*/     for(const n in KB)if(KB[n]===c){const d=KB_DEFAULT[n]===c?'':KB_DEFAULT[n];egW(`reserveKey: ${c} was bound to ${n}, now ${d||'unbound'}`);KB[n]=d}window.EGControls&&EGControls.redrawKeys()},
 /*H*/   reduceFlashing(on){return egFlashOff=!!on},flashingReduced:()=>egFlashOff,
-/*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n)},
+/*H*/   seed(n){Math.random=n==null?_sysRandom:mulberry32(n);egVR=mulberry32(n==null?_sysRandom()*4294967296>>>0:(n^0x9e3779b9)>>>0)},
+/*H*/   visualRandom(on){if(on!==undefined)egVRon=!!on;return egVRon},withVisualRandom(f){return egVis(f,1)()},
 /*H*/   clearEffects(){egCur=null;for(const S of [ADD,SMOKE]){S.pool.push(...S.list);S.list.length=0}const k=(L,f)=>{for(const o of L.splice(0)){o.dead=true;f(o)}},r=(m,g)=>{scene.remove(m);(g?egFree:egFreeMat)(m)};
-/*H*/     k(projs,o=>0);k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
+/*H*/     k(projs,o=>egPE(o,0,'clear'));k(meteors,o=>{r(o.mesh);r(o.ring)});k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1));k(rites,o=>r(o.mesh,1));k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
 /*H*/ // 換場景的共用部分（EG.enterScene 本身在視需要載入的 kit/scene.js：內容包設了 CONTENT.scenes 才載入）
 /*H*/ // 場景用同一張 88×88 地形網格：進場時記下原場地（地形、擺設、塔、掉落物、主角位置），場地以外的格子換成「場外」，
 /*H*/ // 擺設、塔、地上的小發光點藏起來、不擋路；離場時全部還原。進場與離場都清掉場上的怪與還在飛的招式（劇情的計時留著）。
@@ -354,3 +356,61 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 在場地裡（m＝往外多算的距離）；沒有場景時是半徑 42.5＋m 的圓
 /*H*/ function egInside(x,z,m){m=m||0;const S=egSc;if(!S)return Math.hypot(x,z)<=42.5+m;
 /*H*/   if(S.shape==='circle')return Math.hypot(x-S.cx,z-S.cz)<=S.r+m;return x>=S.x0-m&&x<=S.x1+m&&z>=S.z0-m&&z<=S.z1+m}
+/*H*/ // 內容包的死亡提示：CONTENT.text.deathTips＝{ 死因: 提示 }，和引擎的三句合併（同一個死因用內容的）
+/*H*/ function egTips(){const T=CONTENT.text&&CONTENT.text.deathTips;return T&&typeof T==='object'?T:{}}
+/*H*/ // 投射物出生與消失：事件 projSpawn { proj, kind, cast }、projEnd { proj, kind, cast, why, x, z }；why＝hit（碰到怪）、expire（飛完）、wall（出了場地）、
+/*H*/ // detonate（kit/spellkit.js 自己帶著飛的那顆引爆）、clear（清空特效、新的一局）；同一顆只報一次消失。沒人聽時什麼都不做
+/*H*/ function egProj(p){egEmit('projSpawn',{proj:p,kind:p.kind,cast:p.c||null})}
+/*H*/ function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;egEmit('projEnd',{proj:p,kind:p.kind,cast:p.c||null,why:w||(hit?'hit':p.life<=0?'expire':'wall'),x:p.pos.x,z:p.pos.z})}
+/*H*/ // 怪物個體的外觀：EG.enemyLook(怪, { scale, tint })。scale（大於 0）乘在原本大小上；tint＝[r, g, b]（0–4，1＝不變）或 0xrrggbb，乘在顏色上；
+/*H*/ // 傳 null 還原。只改畫面（3D 模型包一層群組來縮放、乘各自的材質顏色；像素圖由 kit/sprites.js 讀 e.egLook），碰撞半徑與判定不變
+/*H*/ function egLookE(e,o){if(!enemies.includes(e)||o!==null&&(!o||typeof o!=='object'))return!!egW('enemyLook: not a monster or not an object');
+/*H*/   const L=e.egLook||{scale:1,tint:[1,1,1]},t=o&&(typeof o.tint==='number'?[o.tint>>16&255,o.tint>>8&255,o.tint&255].map(x=>x/255):o.tint);
+/*H*/   if(o&&o.scale!==undefined&&!(typeof o.scale==='number'&&o.scale>0&&isFinite(o.scale))||o&&o.tint!==undefined&&!(Array.isArray(t)&&t.length===3&&t.every(x=>typeof x==='number'&&x>=0&&x<=4)))return!!egW('enemyLook: scale must be > 0, tint [r, g, b] (0-4) or 0xrrggbb');
+/*H*/   if(o===null){L.scale=1;L.tint=[1,1,1]}else{if(o.scale!==undefined)L.scale=o.scale;if(t)L.tint=t.slice()}e.egLook=L;
+/*H*/   egInner(e).scale.setScalar(L.scale);
+/*H*/   for(const m of e.mats){const u=m.userData;if(!u.c0)u.c0=m.color.clone();m.color.copy(u.c0).multiply(new THREE.Color(L.tint[0],L.tint[1],L.tint[2]))}return true}
+/*H*/ EG.enemyLook=egLookE;
+/*H*/ // 畫面專用的亂數：開了以後（CONTENT.render.visualRandom: true，或 EG.visualRandom(true)），每格的畫面更新 visuals、粒子 emit、爆炸、雷球火花、電弧、
+/*H*/ // 火球的火芯與尾焰改抽自己的亂數 egVR，粒子密度、演出多寡不再改變遊戲用的亂數序列；EG.seed(n) 同時重設它。沒開時照舊抽遊戲的亂數（kit/boot.js 包上）
+/*H*/ let egVRon=false,egVR=null;
+/*H*/ function egVis(f,force){const w=function(){if(!egVRon&&!force)return f.apply(this,arguments);const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}};return Object.assign(w,f)}
+/*H*/ // 音效分路：warn（預警音）、ui（操作回饋）、fx（一般音效）三路，各是一個接到音效匯流排的增益節點，預設增益 1（音量和沒分路時一樣）。
+/*H*/ // tone()／nz() 接到目前那一路：sfx.<名字> 播放時查 egRoutes（引擎預設 pick→ui，其餘 fx），EG.sound(路, fn) 期間直接呼叫的也走那一路
+/*H*/ const EG_ROUTES=['warn','ui','fx'],egRoutes={},egVol={warn:1,ui:1,fx:1};let egRt='fx',egBuses=null;
+/*H*/ function egBus(){if(!egBuses||egBuses.ctx!==AC){egBuses={ctx:AC};for(const r of EG_ROUTES){const g=egBuses[r]=AC.createGain();g.gain.value=egVol[r];g.connect(sfxBus)}}return egBuses[egRt]}
+/*H*/ function egSfxRoute(k,r){if(typeof k!=='string'||!EG_ROUTES.includes(r))return!!egW('sfxRoute: unknown route '+r+' (warn, ui, fx)');egRoutes[k]=r;const f=sfx[k];
+/*H*/   if(typeof f==='function'&&!f.egR)sfx[k]=Object.assign(function(){const p=egRt;egRt=egRoutes[k];try{return f.apply(this,arguments)}finally{egRt=p}},f,{egR:1});return true}
+/*H*/ Object.assign(EG,{sfxRoute:egSfxRoute,sfxRoutes:()=>({...egRoutes}),
+/*H*/   sound(r,f){if(!EG_ROUTES.includes(r))return egW('sound: unknown route '+r);const p=egRt;egRt=r;try{return f()}finally{egRt=p}},
+/*H*/   sfxVolume(r,v){if(!EG_ROUTES.includes(r)||!(typeof v==='number'&&v>=0&&isFinite(v)))return!!egW('sfxVolume: route warn/ui/fx and a number >= 0');egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;return true},
+/*H*/   sfxBus:r=>AC&&EG_ROUTES.includes(r)?(egBus(),egBuses[r]):null});
+/*H*/ // 地面發光逐格淡入（CONTENT.render.glowFade 或 EG.glowFade）：減少閃爍開著時，一格開始發光（或換了發光的地形）就從 0 在 secs 秒內升到 max 倍；
+/*H*/ // 沒開減少閃爍時照舊全亮，切換減少閃爍時整片重畫。沒設＝egGK 一律回 1，地面發光的每個像素和原本一樣
+/*H*/ let egGF=null,egGT=null,egGA=null,egGL=[],egGLit=[],egGLast=0,egGOff=false;
+/*H*/ function egGFok(v){return typeof v==='boolean'||!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>k==='secs'&&typeof v.secs==='number'&&v.secs>0&&isFinite(v.secs)||k==='max'&&typeof v.max==='number'&&v.max>=0&&v.max<=1)}
+/*H*/ function egGK(j,t){if(!egGF)return 1;if(!egFlashOff){if(egGT[j]!==t){if(egGT[j]===255)egGLit.push(j);egGT[j]=t}egGA[j]=1;return 1}
+/*H*/   if(egGT[j]!==t){if(egGT[j]===255)egGLit.push(j);egGT[j]=t;egGA[j]=0;egGL.push(j)}return egGA[j]*egGF.max}
+/*H*/ function egGlowFade(v){if(v===undefined)return egGF&&{...egGF};if(!egGFok(v))return egW('glowFade: true, false or { secs > 0, max 0..1 }');
+/*H*/   egGF=v?{secs:.4,max:.5,...(v===true?{}:v)}:null;if(egGF&&!egGT){egGT=new Uint8Array(GN*GN).fill(255);egGA=new Float32Array(GN*GN)}egGL.length=0;egGLast=time;egGOff=egFlashOff;
+/*H*/   if(egGT){egGT.fill(255);egGLit.length=0}for(let i=0;i<GN*GN;i++)if(TP[TT[i]].glow)paintCell(i);return egGF&&{...egGF}}
+/*H*/ function egGlowStep(){if(!egGF)return;const dt=Math.max(0,time-egGLast);egGLast=time;
+/*H*/   if(egFlashOff!==egGOff){egGOff=egFlashOff;for(const j of egGLit)paintCell(j)}
+/*H*/   for(let n=egGLit.length-1;n>=0;n--){const j=egGLit[n];if(!TP[TT[j]].glow){egGT[j]=255;egGA[j]=0;egGLit.splice(n,1)}}
+/*H*/   for(let n=egGL.length-1;n>=0;n--){const j=egGL[n];if(egGT[j]===255){egGL.splice(n,1);continue}egGA[j]=Math.min(1,egGA[j]+dt/egGF.secs);paintCell(j);if(egGA[j]>=1)egGL.splice(n,1)}}
+/*H*/ EG.glowFade=egGlowFade;
+/*H*/ // 短位移（EG.jolt）：只動畫面上的樣子，怪物的 e.pos、半徑、擺設的 x/z 與障礙都不動，碰撞與判定照舊。shake＝左右急晃後收住、tremble＝原地細抖、
+/*H*/ // sink＝往下沉再浮回。3D 怪物動牠模型裡包的一層（kit/core.js 的 egInner，和 EG.enemyLook 共用），3D 擺設動 p.g（以 pos0 為準），像素圖由 kit/sprites.js 讀 egJO
+/*H*/ const EG_JOLTS={shake:[.5,.08],tremble:[1,.04],sink:[1.2,.5]},egJL=[],egJ0={x:0,y:0,z:0};
+/*H*/ function egInner(e){if(!e.egIn){const g=new THREE.Group();for(const k of [...e.g.children])g.add(k);e.g.add(g);e.egIn=g}return e.egIn}
+/*H*/ function egJO(o,out){out=out||{x:0,y:0,z:0};out.x=out.y=out.z=0;const j=o&&o.egJolt;if(!j)return out;const t=Math.max(0,time-j.t0),u=Math.min(1,t/j.secs),a=j.amp;
+/*H*/   if(j.kind==='shake')out.x=a*Math.sin(t*TAU*12)*(1-u);else if(j.kind==='tremble'){out.x=a*(Math.sin(t*53+j.ph)+Math.sin(t*31))/2;out.z=a*(Math.sin(t*47+j.ph)+Math.sin(t*29+1))/2}
+/*H*/   else out.y=-a*Math.min(1,u*4,(1-u)*4);return out}
+/*H*/ function egJoltApply(o){const d=egJO(o);if(enemies.includes(o)){if(o.egJolt||o.egIn)egInner(o).position.set(d.x,d.y,d.z)}else if(o.g&&o.pos0)o.g.position.set(o.pos0.x+d.x,o.pos0.y+d.y,o.pos0.z+d.z)}
+/*H*/ function egJolt(o,kind,opt){if(!(enemies.includes(o)||props.includes(o)&&o.g&&o.pos0))return!!egW('jolt: a monster or a prop with a 3D body');
+/*H*/   if(kind===null){o.egJolt=null;egJoltApply(o);return true}const d=EG_JOLTS[kind];opt=opt||{};
+/*H*/   if(!d||opt.secs!==undefined&&!(typeof opt.secs==='number'&&opt.secs>0&&opt.secs<=10)||opt.amp!==undefined&&!(typeof opt.amp==='number'&&opt.amp>=0&&opt.amp<=2))return!!egW('jolt: kind shake / tremble / sink, secs 0-10, amp 0-2');
+/*H*/   o.egJolt={kind,t0:time,secs:opt.secs??d[0],amp:opt.amp??d[1],ph:egJL.length*1.7};if(!egJL.includes(o))egJL.push(o);egJoltApply(o);return true}
+/*H*/ function egJoltStep(){for(let n=egJL.length-1;n>=0;n--){const o=egJL[n],j=o.egJolt,gone=!enemies.includes(o)&&!props.includes(o);
+/*H*/   if(!j||gone||time-j.t0>=j.secs){o.egJolt=null;if(!gone)egJoltApply(o);egJL.splice(n,1)}else egJoltApply(o)}}
+/*H*/ Object.assign(EG,{jolt:egJolt,jolting:o=>!!(o&&o.egJolt),joltOffset:o=>egJO(o)});

@@ -119,3 +119,5 @@ export function reporter(title) {
 export const spellkitInit = (value) => (value !== undefined ? `window.__EG_SPELLKIT_OPTS = ${JSON.stringify(value)};\n` : '') + readFileSync(join(ROOT, 'tests', 'lib', 'spellkit-fixture.js'), 'utf8');
 export const lookInit = (opts = {}, { sprites = null, decor = true } = {}) => (sprites ? spriteInit(sprites) + '\n' : '')
   + `window.__EG_LOOK_OPTS = ${JSON.stringify(opts)}; window.__EG_LOOK_NO_DECOR = ${!decor};\n` + readFileSync(join(ROOT, 'tests', 'lib', 'look-fixture.js'), 'utf8');
+/** Page init script for the engine fields of DEVLOG timeline #55: the test atlases (`sprites`: spriteInit options) and tests/lib/fields-fixture.js, which adds the new fields. */
+export const fieldsInit = (sprites = {}) => spriteInit(sprites) + '\n' + readFileSync(join(ROOT, 'tests', 'lib', 'fields-fixture.js'), 'utf8');

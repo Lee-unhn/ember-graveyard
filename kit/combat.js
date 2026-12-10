@@ -100,7 +100,7 @@ function updateEnemies(dt){
     if(e.parts.tail)e.parts.tail.rotation.z=Math.sin(e.ph*.5)*.4;
     if(e.T.float){e.g.position.y=(e.type==='lord'?.35:.25)+Math.sin(time*2.4+e.ph*.1)*.15}
     if(e.type==='lord')bossAI(e,dt);
-    if(player.alive&&pd<e.radius+.95){e.atk-=dt;if(e.atk<=0){e.atk=.9;hurtPlayer(e.T.dmg*(1+(wave-1)*.15),e.T.name)}}
+    if(player.alive&&pd<e.radius+.95){e.atk-=dt;if(e.atk<=0){e.atk=.9;egEmit('enemyAttack',{enemy:e,type:e.type});hurtPlayer(e.T.dmg*(1+(wave-1)*.15),e.T.name)}}
     if(e.hpEl){const [x,y,ok]=toScreen(tv.set(e.pos.x,e.T.float?2.4:1.5,e.pos.z));e.hpEl.style.transform=`translate(${x-22}px,${y}px)`;e.hpEl.style.display=ok?'block':'none'}
   }
 }
@@ -137,14 +137,14 @@ function explode(pos,scale=1,tint=[1,1,1],sound=true){
 }
 function spawnFireball(origin,dir){
   const F=spellP('fire'),p={kind:'fire',pos:origin.clone(),vel:dir.clone().multiplyScalar(F.speed),life:F.life,dead:false,acc:{},c:egCur};
-  fireballVisual(p);p.light=attachLight(p,0xff7a2e,2.3,8);projs.push(p);
+  fireballVisual(p);p.light=attachLight(p,0xff7a2e,2.3,8);projs.push(p);egProj(p);
 }
 function spawnOrb(origin,dir){
   const p={kind:'bolt',pos:origin.clone(),vel:dir.clone().multiplyScalar(13),life:1.3,dead:false,acc:{},c:egCur};
   ADD.emit({follow:p,kind:3,fm:2,frame:0,life:1e9,s0:1.1,r:.85,g:.95,b:1,a0:.95,a1:.95});
   ADD.emit({follow:p,kind:3,fm:2,frame:0,life:1e9,s0:2.8,r:.3,g:.6,b:1,a0:.45,a1:.45});
   ADD.emit({follow:p,kind:3,fm:2,frame:9,life:1e9,s0:1.5,rs:6,r:.6,g:.85,b:1,a0:.8,a1:.8});
-  p.light=attachLight(p,0x6fb8ff,2.6,9,true,.6);projs.push(p);
+  p.light=attachLight(p,0x6fb8ff,2.6,9,true,.6);projs.push(p);egProj(p);
 }
 function updateProjs(dt){
   for(let i=projs.length-1;i>=0;i--){const p=projs[i];p.pos.addScaledVector(p.vel,dt);p.life-=dt;
@@ -155,7 +155,7 @@ function updateProjs(dt){
         for(let k=0;k<6;k++){const d=randUnit();ADD.emit({x:g.x,y:.1,z:g.z,vx:d.x*3,vy:Math.abs(d.y)*3,vz:d.z*3,kind:3,fm:2,frame:0,life:.3,s0:.15,s1:.03,grav:10,r:.6,g:.85,b:1,a0:1,a1:0})}});
     }
     let hit=null;for(const e of enemies){if(e.alive&&Math.hypot(e.pos.x-p.pos.x,e.pos.z-p.pos.z)<e.radius+.45){hit=e;break}}
-    if(hit||p.life<=0||!egInside(p.pos.x,p.pos.z,1.5)){p.dead=true;projs.splice(i,1);egCur=p.c;
+    if(hit||p.life<=0||!egInside(p.pos.x,p.pos.z,1.5)){p.dead=true;projs.splice(i,1);egPE(p,hit);egCur=p.c;
       if(p.kind==='fire'){const F=spellP('fire');explode(p.pos,1);aoe(p.pos,F.radius,F.damage*fireMul(),'fire',0,'fire');terrainBlast(p.pos,1.6,'fire');damageProps(p.pos,1.8,1,'fire')}
       else{zapBurst(p.pos);sfx.zap();terrainBlast(p.pos,.9,'bolt');if(hit){const B=spellP('bolt');dealDamage(hit,B.damage*spellMul(),'bolt','bolt');if(tierOf('bolt'))chain(hit,new Set([hit]),B.bounces,B.damage*spellMul()*B.firstHop);else aoe(hit.pos,1.6,14*spellMul(),'bolt',hit,'boltSplash')}}
       egCur=null}
@@ -330,6 +330,6 @@ function updateLoot(dt){fullNoteT-=dt;
   for(let i=loots.length-1;i>=0;i--){const L=loots[i];L.t+=dt;L.m.rotation.y+=dt*1.5;L.g.position.y=.4+Math.sin(L.t*3)*.08;
     const [x,y,ok]=toScreen(tv.set(L.g.position.x,1.1,L.g.position.z));L.el.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`;L.el.style.display=ok?'block':'none';
     if(player.alive&&Math.hypot(L.g.position.x-player.pos.x,L.g.position.z-player.pos.z)<1.3){
-      if(place(L.it)){pickups++;scene.remove(L.g);egFreeMat(L.g);L.el.remove();loots.splice(i,1);note('撿到 '+L.it.name+'（按 I 穿上）');sfx.pick();if(!$('#inv').hidden)renderInv()}
+      if(place(L.it)){pickups++;scene.remove(L.g);egFreeMat(L.g);L.el.remove();loots.splice(i,1);note('撿到 '+L.it.name+'（按 I 穿上）');sfx.pick();egEmit('pickup',{x:L.g.position.x,z:L.g.position.z,item:L.it});if(!$('#inv').hidden)renderInv()}
       else if(fullNoteT<=0){fullNoteT=2;note('行囊滿了，按 I 整理或丟掉')}}}}
 

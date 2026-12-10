@@ -8,13 +8,15 @@
 // Then the optional terrain actions and spell extensions (kit/spellkit.js): inert on the demo page, the same fight with and without
 // the module when no new parameter is set, and tests/spellkit.spec.js on a page with the test CONTENT.spellkit.
 // Then the scene switch (EG.enterScene, tests/scene.spec.js) on the demo page, the look page with the test atlases and the spellkit page.
-//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only]
+// Then the engine fields of DEVLOG #55 (tests/fields.spec.js) on the demo page and on a page with every new field set.
+//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only] [--fields-only]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit } from './lib/browser.mjs';
+import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit, fieldsInit } from './lib/browser.mjs';
+
 
 const live = (process.argv.find((a) => a.startsWith('--url=')) || '').slice(6);
-const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only'), sceneOnly = process.argv.includes('--scene-only');
+const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only'), sceneOnly = process.argv.includes('--scene-only'), fieldsOnly = process.argv.includes('--fields-only');
 const rep = reporter('unit');
 const srv = live ? null : await serve();
 const url = live || `http://127.0.0.1:${srv.address().port}/index.html`;
@@ -23,7 +25,7 @@ const FRAME = `(() => { EGMist.state.on = false; running = false; time = 12.5; c
   const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(renderer.domElement, 0, 0, 320, 200);
   const d = g.getImageData(0, 0, 320, 200).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) >>> 0; return h; })()`;
 
-if (!spritesOnly && !lookOnly && !kitOnly && !sceneOnly) {
+if (!spritesOnly && !lookOnly && !kitOnly && !sceneOnly && !fieldsOnly) {
   const page = await openPage(url);
   try {
     rep.ok(await page.waitFor(`typeof atlas !== 'undefined' && !!atlas && !document.querySelector('#go').disabled`), 'page booted and atlas built');
@@ -45,7 +47,7 @@ if (!spritesOnly && !lookOnly && !kitOnly && !sceneOnly) {
 }
 
 // ---------------------------------------------------------------- pixel sprites
-if (!live && !lookOnly && !kitOnly && !sceneOnly) {
+if (!live && !lookOnly && !kitOnly && !sceneOnly && !fieldsOnly) {
   // 1. the demo page: kit/sprites.js is never requested, and loading it by hand without CONTENT.sprites changes nothing
   const p = await openPage(url);
   try {
@@ -93,7 +95,7 @@ if (!live && !lookOnly && !kitOnly && !sceneOnly) {
   }
 }
 // ---------------------------------------------------------------- night look and light (kit/look.js)
-if (!live && !spritesOnly && !kitOnly && !sceneOnly) {
+if (!live && !spritesOnly && !kitOnly && !sceneOnly && !fieldsOnly) {
   // 1. the demo page: kit/look.js is never requested; loaded by hand with a broken CONTENT.look it stays inert and says why;
   //    loaded with an empty CONTENT.look it is on but the frame is pixel-identical
   const p = await openPage(url);
@@ -152,7 +154,7 @@ const FIGHT = `(() => { requestAnimationFrame = () => 0; clearWorld(); resetTerr
     logic(1 / 60); }
   EG.off('hit', L); let h = 0; for (let i = 0; i < TT.length; i++) h = (h * 31 + TT[i]) >>> 0;
   return { log, terrain: h, next: Math.random(), kills: player.kills, tk: terrainKills }; })()`;
-if (!live && !spritesOnly && !lookOnly && !sceneOnly) {
+if (!live && !spritesOnly && !lookOnly && !sceneOnly && !fieldsOnly) {
   let demo = null;
   // 1. the demo page: kit/spellkit.js is never requested; the engine's default chain tone; loaded by hand without or with a broken
   //    CONTENT.spellkit the module stays inert; loaded with an empty one it is on and the frame is pixel-identical
@@ -204,7 +206,7 @@ if (!live && !spritesOnly && !lookOnly && !sceneOnly) {
 }
 const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scenes = true;';   // a content pack that asks for kit/scene.js
 // ---------------------------------------------------------------- scene switch (EG.enterScene): demo page, look page with the test atlases, spellkit page
-if (!live && !spritesOnly && !lookOnly && !kitOnly || sceneOnly) {
+if (!live && !spritesOnly && !lookOnly && !kitOnly && !fieldsOnly || sceneOnly) {
   // 1. the demo page (no CONTENT.scenes): kit/scene.js is never requested, there is no EG.enterScene, and the arena edge is the field's
   const p = await openPage(url);
   try {
@@ -224,6 +226,23 @@ if (!live && !spritesOnly && !lookOnly && !kitOnly || sceneOnly) {
       rep.ok(results.length >= min, `scene(${mode}): suite size ${results.length}`);
       rep.ok(q.errors.length === 0, `scene(${mode}): no page errors`, q.errors.slice(0, 3));
     } catch (e) { rep.ok(false, `scene(${mode}) runner crashed`, e.message); } finally { await q.close(); }
+  }
+}
+// ---------------------------------------------------------------- engine fields of DEVLOG timeline #55 (tests/fields.spec.js)
+// 'demo': the demo page, none of the new fields set (every default is what the engine did before); 'set': the test atlases and the
+// test CONTENT.spellkit, with the new fields added by tests/lib/fields-fixture.js; 'look': the test CONTENT.look with bands (item 12)
+if (!live && !spritesOnly && !lookOnly && !kitOnly && !sceneOnly || fieldsOnly) {
+  for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit() + '\n' + spellkitInit(), 'window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on', 1],
+    ['look', lookInit({ bands: { bloom: 4, fog: 5, mist: 3, halo: 3 } }, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.on', 1]]) {
+    const q = await openPage(url, { init });
+    try {
+      rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed) && ${ready}`, 60000), `fields(${mode}): page booted`);
+      await q.evaluate(readFileSync(join(ROOT, 'tests', 'fields.spec.js'), 'utf8'));
+      const results = await q.evaluate(`window.__runFields('${mode}')`);
+      for (const x of results) rep.ok(x.ok, `fields(${mode}): ${x.name}`, x.err);
+      rep.ok(results.length >= min, `fields(${mode}): suite size ${results.length}`);
+      rep.ok(q.errors.length === 0, `fields(${mode}): no page errors`, q.errors.slice(0, 3));
+    } catch (e) { rep.ok(false, `fields(${mode}) runner crashed`, e.message); } finally { await q.close(); }
   }
 }
 srv?.close();

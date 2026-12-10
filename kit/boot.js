@@ -37,3 +37,13 @@ setTimeout(()=>{$('#ldfill').style.width='45%';$('#ldstep').textContent='畫翻�
     const gs=$('#goStory');gs.disabled=false;gs.onclick=()=>startStory(0);
   },40)},30);
 $('#again').onclick=restart;
+/*H*/ // 畫面專用的亂數（kit/core.js 的 egVis）：包住只畫畫面的函式；沒開時直接呼叫原函式
+/*H*/ for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail'])window[n]=egVis(window[n]);PSys.prototype.emit=egVis(PSys.prototype.emit);
+/*H*/ if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;
+/*H*/ // 音效分路的引擎預設（kit/core.js 的 egSfxRoute）：撿到東西的音效走操作回饋，其餘照舊走一般音效
+/*H*/ egSfxRoute('pick','ui');
+/*H*/ // 地面發光逐格淡入（kit/core.js 的 egGlowStep）：每次送地面貼圖前先推進淡入中的格子
+/*H*/ {const f=flushTerrain;flushTerrain=function(){egGlowStep();return f.apply(this,arguments)}}if(CONTENT.render&&CONTENT.render.glowFade)egGlowFade(CONTENT.render.glowFade);
+/*H*/ // 短位移（kit/core.js 的 egJoltStep）：每格畫面更新後推進
+/*H*/ {const v=visuals;visuals=Object.assign(function(){const r=v.apply(this,arguments);egJoltStep();return r},v)}
+/*H*/ {const r=resetProps;resetProps=function(){for(const o of egJL)o.egJolt=null;return r.apply(this,arguments)}}

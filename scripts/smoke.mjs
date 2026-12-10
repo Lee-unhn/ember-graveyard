@@ -29,12 +29,16 @@ const MAX_BYTES = 150 * 1024;
 // (kit/spellkit.js only when a content pack sets CONTENT.spellkit; about 230 B; DEVLOG #53)
 // raised by 2 KB for the scene switch hooks every page carries (the arena edge read through egBound/egInside, the outside-a-scene terrain type,
 // props and towers a scene put away, the ground-light group, the fourth loader line for kit/scene.js; about 1.7 KB; DEVLOG #54)
-const MAX_CODE_BYTES = 214 * 1024 + 768 + 384 + 1024 + 2048;
+// raised by 10 KB for the engine fields a downstream content pack asked for (death tips, monster attack / projectile / pickup events, a monster's own scale, tint
+// and short jolts, sound routes, the screen's own random numbers, the ground glow fading in; DEVLOG #55)
+const MAX_CODE_BYTES = 214 * 1024 + 768 + 384 + 1024 + 2048 + 10 * 1024;
 // engine modules that index.html does not load (kit/*.js fetched on demand by another kit file: kit/sprites.js, kit/look.js): each compiles, together at most 72 KB
 // (40 KB until DEVLOG #52 added kit/look.js, about 26 KB; a page that sets neither CONTENT.sprites nor CONTENT.look downloads none of it)
 // raised to 120 KB for kit/spellkit.js (terrain actions, spell parameters, monster states, events; DEVLOG #53)
 // raised to 128 KB for kit/scene.js (EG.enterScene / EG.leaveScene, about 7 KB; DEVLOG #54)
-const MAX_ONDEMAND_BYTES = 128 * 1024;
+// raised to 136 KB for the engine fields of DEVLOG #55 in kit/sprites.js (pose:attack, look and jolt offsets, prop order, ground span and edge tiles,
+// flipbook dim / face / new keys, EG.fx) and kit/look.js (bands); about 8 KB together
+const MAX_ONDEMAND_BYTES = 136 * 1024;
 const ALLOWED_HOSTS = new Set(['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.w3.org']);
 const TEXT_EXT = new Set(['.html', '.md', '.mjs', '.js', '.mmd', '.json', '.txt', '.css', '.yml', '.yaml']);
 const SKIP_DIRS = new Set(['.git', 'node_modules']);

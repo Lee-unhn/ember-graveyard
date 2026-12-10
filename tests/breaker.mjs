@@ -70,6 +70,16 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // engine fields asked for by a downstream content pack (DEVLOG timeline #55): each line is a main line with one call into the /*H*/ helpers at the end of kit/core.js
+  // swapped in; with none of the new fields set the helpers give back what main had (no extra death tip, no listener, gain-1 sound routes, the game's own random numbers,
+  // a ground-glow factor of exactly 1)
+  ["ti=sx<0||sz<0||sx>=GN||sz>=GN?i:sz*GN+sx,t=TT[ti],c=TP[t].col", "t=TT[sx<0||sz<0||sx>=GN||sz>=GN?i:sz*GN+sx],c=TP[t].col"], ["if(g){const gj=(.7+.6*JG[q]/255)*egGK(ti,t);", "if(g){const gj=.7+.6*JG[q]/255;"],
+  ["[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};", "[EG_TERM.gas]:EG_TERM.tipGas};"],
+  ["attachLight(p,0xff7a2e,2.3,8);projs.push(p);egProj(p);", "attachLight(p,0xff7a2e,2.3,8);projs.push(p);"], ["attachLight(p,0x6fb8ff,2.6,9,true,.6);projs.push(p);egProj(p);", "attachLight(p,0x6fb8ff,2.6,9,true,.6);projs.push(p);"],
+  ["projs.splice(i,1);egPE(p,hit);egCur=p.c;", "projs.splice(i,1);egCur=p.c;"],
+  ["if(e.atk<=0){e.atk=.9;egEmit('enemyAttack',{enemy:e,type:e.type});hurtPlayer(", "if(e.atk<=0){e.atk=.9;hurtPlayer("],
+  ["s.connect(f).connect(g).connect(egBus());s.start(t)", "s.connect(f).connect(g).connect(sfxBus);s.start(t)"], ["o.connect(g).connect(egBus());o.start(t)", "o.connect(g).connect(sfxBus);o.start(t)"],
+  ["sfx.pick();egEmit('pickup',{x:L.g.position.x,z:L.g.position.z,item:L.it});if(", "sfx.pick();if("],
   // scene switch (EG.enterScene / EG.leaveScene, the block at the end of kit/core.js): a new terrain type for the cells outside a scene that blocks and never changes,
   // the arena edge read through egBound / egInside (main's 42.5 m circle and 44 m projectile limit while no scene is entered), props and towers that a scene put away
   // neither take hits nor burn, shine, guide or ignite, the ground lights in their own group, clearWorld leaves a scene first
