@@ -137,6 +137,42 @@ window.__runFields = async (mode) => {
     finally { EGSprites.fxCfg.fireball.face = fb; EG.clearEffects(); }
   }, 'set');
 
+  // ---------------------------------------------------------------- 9. more flipbook keys: blink, death, pickup, blood bolts, custom:<name>
+  const at3 = (f) => { const p = f.follow ? f.follow.pos : f.pos; return [p.x, p.y, p.z].map((v) => +v.toFixed(2)).join(','); };
+  test('flipbook keys: without the new keys a blink, a kill, a pickup and a blood rite add no flipbook, and EG.fx is not there', () => {
+    fresh(); egEmit('blink', { from: { x: 0, z: 0 }, to: { x: 4, z: 0 } }); egEmit('pickup', { x: 1, z: 1 }); killEnemy(mon('spider', 3, 3)); startBlood(); step(90);
+    ok(!window.EGSprites || !EGSprites.fxList || EGSprites.fxList.length === 0, 'no flipbooks'); eq(typeof EG.fx, 'undefined', 'EG.fx');
+  }, 'demo');
+  test('flipbook keys: a blink plays blinkFrom and blinkTo at its two ends and blinkPath stretched between them', () => {
+    fresh(); egEmit('blink', { from: { x: 0, z: 0 }, to: { x: 4, z: -2 } });
+    eq(fxOf('blinkFrom').map(at3).join(' '), '0,1,0', 'start'); eq(fxOf('blinkTo').map(at3).join(' '), '4,1,-2', 'end');
+    const b = fxOf('blinkPath'); eq(b.length, 1, 'one path'); ok(b[0].beam && b[0].beam[0].x === 0 && b[0].beam[1].x === 4 && b[0].beam[1].z === -2, 'from start to end');
+    vis(30); eq(fxOf('blinkFrom').length + fxOf('blinkTo').length + fxOf('blinkPath').length, 0, 'each plays once and goes');
+  }, 'set');
+  test('flipbook keys: a monster killed plays death where it stood (once); its death burst is replaced, dropped loot keeps its sparkle', () => {
+    fresh(); const e = mon('spider', 3, -2), P = PSys.prototype, e0 = P.emit; let n = 0; P.emit = function () { n++; return e0.apply(this, arguments); };
+    try { killEnemy(e); ok(n === 0 || loots.length > 0, 'no death particles'); eq(fxOf('death').map(at3).join(' '), '3,0.5,-2', 'death at the monster');
+      killEnemy(e); eq(fxOf('death').length, 1, 'a second kill of the dead: nothing');
+      EG.seed(7); let t = 0; while (!loots.length && t++ < 60) { n = 0; killEnemy(mon('lizard', 1, 1)); } ok(loots.length > 0, 'some loot dropped'); ok(n >= 10, 'its sparkle still emitted: ' + n); }
+    finally { P.emit = e0; EG.seed(null); }
+  }, 'set');
+  test('flipbook keys: an item picked up plays pickup where it lay', () => { fresh(); egEmit('pickup', { x: 2, z: 3 }); eq(fxOf('pickup').map(at3).join(' '), '2,0.5,3', 'at the item'); }, 'set');
+  test('flipbook keys: each blood-rite bolt carries a bloodBolt flipbook, looping while it flies, gone when it lands', () => {
+    fresh(); [[2, 3], [-2, 3], [0, 5]].forEach(([x, z]) => mon('spider', x, z, 2)); startBlood(); const R = rites[0]; let t = 0;
+    while (!R.bolts.length && t++ < 300) step(1); ok(R.bolts.length > 0, 'bolts out'); step(1);
+    const F = fxOf('bloodBolt'); eq(F.length, R.bolts.filter((b) => !b.dead).length, 'one flipbook per flying bolt'); ok(F.every((f) => R.bolts.includes(f.follow)), 'each follows its bolt');
+    step(40); ok(fxOf('bloodBolt').every((f) => !f.follow.dead), 'a landed bolt drops its flipbook');
+    t = 0; while (rites.length && t++ < 600) step(1); eq(fxOf('bloodBolt').length, 0, 'none left after the rite');
+  }, 'set');
+  test('flipbook keys: EG.fx plays custom:<name> at a point, stretched, or looping on an object until it is .dead; an unknown key is refused', () => {
+    fresh(); const a = EG.fx('custom:spark', { pos: [1, 2, 3] }); ok(a && at3(a) === '1,2,3', 'at a point'); eq(a.C.size, 2, 'its own size');
+    const b = EG.fx('custom:spark', { from: { x: 0, z: 0 }, to: { x: 5, y: 1, z: 0 } }); ok(b.beam && b.beam[1].x === 5 && b.beam[1].y === 1, 'stretched');
+    const o = { pos: V(4, 4), dead: false }, c = EG.fx('custom:spark', { follow: o, tint: [1, 0, 0] }); vis(60);
+    ok(fxOf('custom:spark').includes(c) && !fxOf('custom:spark').includes(a), 'the followed one loops past its 3 frames, the others are gone');
+    eq(colr(c), 1, 'tint red'); o.pos.x = 7; vis(1); eq(at3(c), '7,0,4', 'it moves with the object'); o.dead = true; vis(1); eq(fxOf('custom:spark').length, 0, 'gone with it');
+    eq(EG.fx('custom:nothing', { pos: [0, 0, 0] }), null, 'unknown key'); eq(EG.fx('death', { pos: [0, 0, 0] }).key, 'death', 'an engine key plays too');
+  }, 'set');
+
   // ---------------------------------------------------------------- 15. the screen's own random numbers
   // a seeded fight with the screen updated every frame: kills, every monster's hp and the next game random number
   const fight = (density) => { const p0 = SET.particles; SET.particles = density; applySettings();

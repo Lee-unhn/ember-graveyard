@@ -37,4 +37,13 @@ export const FIELD_MUTATIONS = [
   ["egSfxRoute('pick','ui');", '', 'demo'],                                                                                               // pick on the fx route
   ['egRt=egRoutes[k];try{return f.apply(this,arguments)}finally{egRt=p}', 'egRt=egRoutes[k];return f.apply(this,arguments)', 'demo'],   // the route sticks after a sound
   ['egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;', 'egVol[r]=v;if(egBuses&&egBuses.ctx===AC)for(const q of EG_ROUTES)egBuses[q].gain.value=v;', 'demo'],   // one volume moves all routes
+  // 9. more flipbook keys
+  ["spawn('blinkTo', { pos: at1(b.to.x, b.to.z) }); ", '', 'set'],                                                                        // no flipbook at the blink's end
+  ["if (was && !e.alive) spawn('death',", "if (was && e.alive) spawn('death',", 'set'],                                                    // no death flipbook
+  ["      wrap('dropLoot', (o, a) => quiet(false, () => o.apply(null, a))); }", '      }', 'set'],                                       // loot loses its sparkle
+  ["EG.on('pickup', (p) => spawn('pickup', { pos: at1(p.x, p.z, .5) }));", '', 'set'],                                                    // no pickup flipbook
+  ["b.egFx = 1; spawn('bloodBolt', { follow: b });", 'b.egFx = 1;', 'set'],                                                               // the bolts fly bare
+  ['f.cell = C.cells[C.loop || f.follow ? k % n', 'f.cell = C.cells[C.loop ? k % n', 'set'],                                              // a followed custom effect freezes on its last frame
+  ['CUSTOM = /^custom:[A-Za-z0-9_-]+$/', 'CUSTOM = /^$/', 'set'],                                                                         // custom keys refused
+  ['if (state.active) { EG.pose = pose; EG.fx = fx; }', 'if (state.active) { EG.pose = pose; }', 'set'],                                 // no EG.fx
 ];

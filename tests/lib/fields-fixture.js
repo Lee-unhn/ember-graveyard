@@ -18,6 +18,10 @@
     // 7. the towers take their cells in tower order (four different cells while unlit, one animation each while lit)
     // 10, 11. the fireball flipbook mirrors when it flies left; the orb turns with its flight and keeps its colour while flashing is reduced
     Object.assign(SP.fx.fireball, { face: 'flip' }); Object.assign(SP.fx.orb, { face: 'turn', dim: 1 });
+    // 9. blink ends and path, a monster falling, loot picked up, the blood rite's bolts, and one effect of the content's own
+    Object.assign(SP.fx, { blinkFrom: { atlas: 'fx', frames: [[0, 0], [0, 1]], fps: 10 }, blinkTo: { atlas: 'fx', frames: [[0, 2]], fps: 10 },
+      blinkPath: { atlas: 'fx', frames: [[1, 1]], fps: 10 }, death: { atlas: 'fx', frames: [[0, 3], [0, 2]], fps: 8 }, pickup: { atlas: 'fx', frames: [[1, 2]], fps: 6 },
+      bloodBolt: { atlas: 'fx', frames: [[1, 0], [1, 3]], fps: 12 }, 'custom:spark': { atlas: 'fx', frames: [[0, 0], [0, 1], [0, 2]], fps: 10, size: 2 } });
     SP.props.tower = { atlas: 'props', order: true, unlit: [[1, 3], [0, 0], [0, 3], [1, 1]], lit: { variants: [[[1, 4], [1, 5]], [[0, 4], [0, 5]], [[0, 1]], [[1, 2]]], fps: 4 } };
   }
 })();
