@@ -233,7 +233,7 @@ if (!live && !spritesOnly && !lookOnly && !kitOnly && !fieldsOnly || sceneOnly) 
 // test CONTENT.spellkit, with the new fields added by tests/lib/fields-fixture.js; 'look': the test CONTENT.look with bands (item 12)
 if (!live && !spritesOnly && !lookOnly && !kitOnly && !sceneOnly || fieldsOnly) {
   for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit() + '\n' + spellkitInit(), 'window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on', 1],
-    ['look', lookInit({ bands: { bloom: 4, fog: 5, mist: 3, halo: 3 } }), 'window.EGLook && EGLook.state.on', 1]]) {
+    ['look', lookInit({ bands: { bloom: 4, fog: 5, mist: 3, halo: 3 } }, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.on', 1]]) {
     const q = await openPage(url, { init });
     try {
       rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed) && ${ready}`, 60000), `fields(${mode}): page booted`);

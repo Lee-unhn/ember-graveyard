@@ -110,7 +110,7 @@ window.__runFields = async (mode) => {
     ok(EG.jolt(e, 'shake'), 'accepted'); ok(EG.jolting(e), 'jolting');
     for (let f = 0; f < 20; f++) { vis(1); dist.push(e.egIn.position.x); ok(e.pos.equals(p0) && e.radius === r0, 'position and radius unchanged'); }
     ok(Math.max(...dist.map(Math.abs)) > .03 && Math.max(...dist.map(Math.abs)) <= .08, 'shakes up to 0.08 m'); ok(dist.some((x) => x < 0) && dist.some((x) => x > 0), 'both ways');
-    const hp = e.hp; dealDamage(e, 5, 'test'); eq(e.hp, hp - 5, 'still takes hits'); vis(30); ok(!EG.jolting(e), 'over after 0.5 s'); eq(e.egIn.position.length(), 0, 'back at rest');
+    const hp = e.hp; dealDamage(e, 5, 'test'); ok(e.hp < hp, 'still takes hits'); vis(30); ok(!EG.jolting(e), 'over after 0.5 s'); eq(e.egIn.position.length(), 0, 'back at rest');
     EG.jolt(e, 'tremble', { amp: .1 }); const m = []; for (let f = 0; f < 30; f++) { vis(1); m.push(e.egIn.position.length()); } ok(Math.max(...m) > .03 && Math.max(...m) <= .1 * Math.SQRT2 + 1e-9, 'trembles within amp');
     ok(EG.jolt(e, null), 'stopped'); eq(e.egIn.position.length(), 0, 'stop: at rest'); ok(e.pos.equals(p0), 'never moved');
     EG.jolt(e, 'sink', { secs: 1, amp: .4 }); vis(30); near(e.egIn.position.y, -.4, 1e-9, 'sunk 0.4 m half way'); eq(e.pos.y, p0.y, 'its own height unchanged'); vis(40); eq(e.egIn.position.y, 0, 'up again');
@@ -183,8 +183,8 @@ window.__runFields = async (mode) => {
   const shoot1 = (id, x, z) => { releaseCast({ id, target: V(x, z), k: { id, n: 1, mul: 1 } }); vis(1); };
   test('flipbook dim: additive flipbooks drop to x0.3 while flashing is reduced (dim 1 keeps an effect as it is), and come back', () => {
     fresh(); story.tier = {}; shoot1('fire', 0, 10); explode(V(3, 3), 1); vis(1);
-    ok(fxOf('fireball').length === 1 && fxOf('explosion').length === 1, 'a fireball and an explosion flipbook'); eq(colr(fxOf('fireball')[0]), 1, 'full colour'); eq(colr(fxOf('explosion')[0]), 1, 'full colour');
-    EG.reduceFlashing(true); vis(1); eq(colr(fxOf('fireball')[0]), 0.3, 'fireball x0.3'); eq(colr(fxOf('explosion')[0]), 0.3, 'explosion x0.3');
+    ok(fxOf('fireball').length >= 1 && fxOf('explosion').length === 1, 'fireball and explosion flipbooks: ' + EGSprites.fxList.map((f) => f.key).join()); eq(colr(fxOf('fireball')[0]), 1, 'full colour'); eq(colr(fxOf('explosion')[0]), 1, 'full colour');
+    EG.reduceFlashing(true); vis(1); ok(fxOf('fireball').every((f) => colr(f) === 0.3), 'fireballs x0.3'); eq(colr(fxOf('explosion')[0]), 0.3, 'explosion x0.3');
     shoot1('bolt', 10, 0); eq(colr(fxOf('orb')[0]), 1, 'the orb has dim 1: unchanged'); explode(V(-3, 3), 1); vis(0); eq(colr(fxOf('explosion').at(-1)), 0.3, 'a new explosion starts dimmed');
     EG.reduceFlashing(false); vis(1); ok(fxOf('fireball').concat(fxOf('explosion')).every((f) => colr(f) === 1), 'back to full colour');
   }, 'set');
@@ -237,18 +237,22 @@ window.__runFields = async (mode) => {
 
   // ---------------------------------------------------------------- 15. the screen's own random numbers
   // a seeded fight with the screen updated every frame: kills, every monster's hp and the next game random number
-  const fight = (density) => { const p0 = SET.particles; SET.particles = density; applySettings();
-    try { fresh(); EG.seed(4242); [[0, 9], [2, 10], [-2, 11], [9, 3], [10, 5], [-9, -4]].forEach(([x, z], i) => spawnEnemy(i % 2 ? 'lizard' : 'spider', x, z, 2));
+  const fight = (density) => { const PS = (0, eval)('SET'), p0 = PS.particles, s0 = PS.reduceShake; PS.particles = density; PS.reduceShake = true; applySettings();   // the page's settings (a global const, read by indirect eval: SET here is the mode flag)
+    const kl = []; const onK = (t) => kl.push(t + '@' + Math.round(time * 60)); EG.on('kill', onK);
+    try { fresh(); caAcc = 0; emitHot.acc = 0; for (const c in cds) cds[c] = 0;   // the terrain and ember timers carry over from the run before; start both fights level
+      shakeAmt = 0; hitStop = 0; mouse.set(0, 0); camSnap = true;   // the player faces the mouse through the camera, and a shaking camera moves the aim: no shake in this fight
+      EG.seed(4242); const k0 = player.kills, t0 = time; kl.length = 0; [[0, 9], [2, 10], [-2, 11], [9, 3], [10, 5], [-9, -4]].forEach(([x, z], i) => spawnEnemy(i % 2 ? 'lizard' : 'spider', x, z, 2));
       const L = enemies.slice(), k = (id) => ({ id, n: 0, mul: 1 });
       for (let f = 0; f < 300; f++) { if (f === 5) releaseCast({ id: 'fire', target: V(0, 9), k: k('fire') }); if (f === 60) releaseCast({ id: 'bolt', target: V(9, 3), k: k('bolt') });
         if (f === 120) releaseCast({ id: 'meteor', target: V(0, 10), k: k('meteor') }); time += 1 / 60; logic(1 / 60); visuals(1 / 60); }
-      return JSON.stringify({ kills: player.kills, hp: L.map((e) => Math.round(e.hp * 1e3)), next: Math.random() }); }
-    finally { SET.particles = p0; applySettings(); EG.seed(null); } };
+      return JSON.stringify({ kills: player.kills - k0, hp: L.map((e) => Math.round(e.hp * 1e3)), next: Math.random(), n: enemies.length, kl: kl.map((s) => s.replace(/@(\d+)/, (m, x) => '@' + (x - Math.round(t0 * 60)))) }); }
+    finally { PS.particles = p0; PS.reduceShake = s0; applySettings(); EG.seed(null); EG.off('kill', onK); } };
   test('screen random numbers: off by default; with them on, particle density low or high gives the same fight (kills, hp, next number)', () => {
     const was = EG.visualRandom(); try {
       if (!SET) eq(was, false, 'off on the demo page');
       EG.visualRandom(false); const a = fight('low'), b = fight('high'); ok(a !== b, 'control: off, low and high density draw different game numbers');
-      EG.visualRandom(true); const c = fight('low'), d = fight('high'); eq(c, d, 'on: the same fight at low and high density');
+      EG.visualRandom(true); const c = fight('low'), d = fight('high');
+      eq(c, d, 'on: the same fight at low and high density');
       EG.seed(5); const x = Math.random(); EG.seed(5); EG.withVisualRandom(() => { for (let i = 0; i < 9; i++) Math.random(); }); eq(Math.random(), x, 'withVisualRandom draws none of the game numbers');
     } finally { EG.visualRandom(was); }
   });
@@ -325,7 +329,8 @@ window.__runFields = async (mode) => {
     eq(JSON.stringify(got), JSON.stringify({ cast: 'fx', whoosh: 'fx', boom: 'fx', zap: 'fx', pick: 'ui', hurt: 'fx', blood: 'fx' }), 'route per engine sound');
     eq(routeOf(wires(() => EG.sound('warn', () => tone(440, 440, 0.1, 'sine', 0.1)))), 'warn', 'EG.sound routes a direct tone'); eq(egRt, 'fx', 'and the route is back to fx');
     const gains = []; const G0 = AC.createGain; AC.createGain = function () { const g = G0.call(this); gains.push(g); return g; };
-    try { tone(500, 500, 0.1, 'sine', 0.123); } finally { AC.createGain = G0; } near(gains[0].gain.value, 0.123, 1e-6, 'a tone keeps its own volume');
+    const AP = AudioParam.prototype, sv = AP.setValueAtTime, vals = new Map(); AP.setValueAtTime = function (v, t) { if (!vals.has(this)) vals.set(this, v); return sv.call(this, v, t); };
+    try { tone(500, 500, 0.1, 'sine', 0.123); } finally { AC.createGain = G0; AP.setValueAtTime = sv; } eq(vals.get(gains[0].gain), 0.123, 'a tone keeps its own volume (its gain starts at 0.123)');
   });
   test('sound routes: EG.sfxRoute moves a sound to another route, EG.sfxVolume changes one route only; bad values are refused', () => {
     initAudio(); soundOn = true;

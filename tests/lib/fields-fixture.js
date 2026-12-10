@@ -7,7 +7,7 @@
   const C = (window.CONTENT = window.CONTENT || {});
   const add = { text: { deathTips: { '測試光柱': '測試提示：光柱落下前地上有圈。', '熔岩': '內容包的熔岩提示。' } }, render: { visualRandom: true, glowFade: true } };
   for (const k of Object.keys(add)) {
-    let v = C[k] && Object.assign(C[k], add[k]);
+    let v = C[k] ? Object.assign(C[k], add[k]) : add[k];   // a content pack that never sets the key still gets the test values
     Object.defineProperty(C, k, { configurable: true, enumerable: true, get: () => v, set: (x) => { v = x && typeof x === 'object' ? Object.assign(x, add[k]) : x; } });
   }
   window.__EG_FIELDS = add;
