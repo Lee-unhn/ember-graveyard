@@ -1,10 +1,11 @@
 // Engine fields asked for by a downstream content pack (DEVLOG timeline #55). Injected into two pages:
 //   __runFields('demo')  the demo page with none of the new fields: every default must be what the engine did before
 //   __runFields('set')   the test atlases (tests/lib/sprite-fixture.js, with the new sprite fields) and tests/lib/fields-fixture.js
+//   __runFields('look')  the test CONTENT.look (tests/lib/look-fixture.js) with bands set; runs only the tests marked 'look'
 // Game time is advanced by calling the engine's own logic()/visuals(); nothing waits on wall-clock time.
 window.__runFields = async (mode) => {
   const tests = [], results = [], SET = mode === 'set';
-  const test = (name, fn, only) => { if (!only || only === mode) tests.push([name, fn]); };
+  const test = (name, fn, only) => { if (only ? only === mode : mode !== 'look') tests.push([name, fn]); };   // 'look' runs only its own tests
   class AssertError extends Error {}
   const ok = (c, m) => { if (!c) throw new AssertError(m || 'expected truthy'); };
   const eq = (a, b, m) => { if (a !== b) throw new AssertError(`${m || 'eq'}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
@@ -260,6 +261,36 @@ window.__runFields = async (mode) => {
       vis(40); near(gpx() / v, .25, .01, 'cap 0.25'); eq(EG.glowFade({ secs: 0 }), undefined, 'secs 0 refused'); eq(EG.glowFade([1]), undefined, 'array refused'); eq(EG.glowFade(false), null, 'off'); vis(1); eq(gpx(), v, 'off: full'); }
     finally { EG.glowFade(true); fresh(); }
   }, 'set');
+
+  // ---------------------------------------------------------------- 12. bands: bloom, exponential fog, ground mist and halo in a few flat steps (CONTENT.look.bands)
+  // each helper renders or reads one gradient and counts its distinct red levels; the 'look' page sets bloom 4, fog 5, mist 3, halo 3
+  const levels = (px, step = 4) => { const s = new Set(); for (let i = 0; i < px.length; i += step) s.add(px[i]); return s.size; };
+  const offscreen = (w, h, draw) => { const rt = new THREE.WebGLRenderTarget(w, h, { format: THREE.RGBAFormat }), c0 = renderer.getClearColor(new THREE.Color()), a0 = renderer.getClearAlpha(), r0 = renderer.getRenderTarget();
+    try { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.clear(); draw(); const out = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, out); return out; }
+    finally { renderer.setRenderTarget(r0); renderer.setClearColor(c0, a0); rt.dispose(); } };
+  // a white floor running away from the camera into black exponential fog: one column, bottom (near) to top (far)
+  const fogLevels = () => { const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 500), m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    S.fog = new THREE.FogExp2(0x000000, .04); const f = new THREE.Mesh(new THREE.PlaneGeometry(4, 400), m); f.rotation.x = -Math.PI / 2; f.position.set(0, -1, -200); S.add(f); cam.lookAt(0, -1, -30);
+    const px = offscreen(4, 128, () => renderer.render(S, cam)); m.dispose(); f.geometry.dispose(); const col = []; for (let y = 0; y < 128; y++) col.push(px[(y * 4 + 1) * 4]); return levels(col, 1); };
+  // the post-effect final pass over a black picture with a 0..1 bloom ramp, every other effect neutral
+  const bloomLevels = () => { const U = EGPost.finalMat.uniforms, keep = {}, ramp = new Uint8Array(256 * 4); for (let i = 0; i < 256; i++) ramp.set([i, i, i, 255], i * 4);
+    const tex = (d, w) => { const t = new THREE.DataTexture(d, w, 1, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+    const black = tex(new Uint8Array([0, 0, 0, 255]), 1), bl = tex(ramp, 256), set = { tMain: black, tSoft: black, tBloom: bl, uBloom: 1, uTilt: 0, uSat: 1, uCon: 1, uVig: 0, uExp: 1, uCA: 0 };
+    for (const k in set) { keep[k] = U[k].value; U[k].value = set[k]; } const t0 = U.uTint.value.clone(); U.uTint.value.set(1, 1, 1);
+    const S = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), EGPost.finalMat); q.frustumCulled = false; S.add(q);
+    try { return levels(offscreen(256, 1, () => renderer.render(S, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)))); }
+    finally { for (const k in keep) U[k].value = keep[k]; U.uTint.value.copy(t0); black.dispose(); bl.dispose(); q.geometry.dispose(); } };
+  const mistLevels = () => { if (!EGMist.sheets.length) EGMist.update(); vis(1); const cv = EGMist.sheets[0].m.material.map.image; return levels(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.subarray(3), 4); };
+  test('bands: without CONTENT.look the bloom, the fog and the mist stay smooth gradients', () => {
+    fresh(); ok(fogLevels() > 20, 'fog: many levels (' + fogLevels() + ')'); ok(bloomLevels() > 60, 'bloom: many levels (' + bloomLevels() + ')'); ok(mistLevels() > 60, 'mist: many alpha levels');
+  }, 'demo');
+  test('bands: bloom 4, fog 5, mist 3, halo 3 give at most that many steps plus zero', () => {
+    fresh(); eq(EGLook.state.bands.slice().sort().join(), 'bloom,fog,mist', 'all three patched');
+    const f = fogLevels(), b = bloomLevels(), m = mistLevels(); ok(f >= 3 && f <= 6, 'fog: 5 steps + 0 (' + f + ')'); ok(b >= 3 && b <= 5, 'bloom: 4 steps + 0 (' + b + ')'); ok(m >= 2 && m <= 4, 'mist: 3 steps + 0 (' + m + ')');
+    const h = EGLook.haloTex(40).image; ok(levels(h.getContext('2d').getImageData(0, 0, 40, 40).data) <= 4, 'halo texture: 3 steps + 0');
+    ok(EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { fog: 1 } })).length > 0 && EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { mist: 2.5 } })).length > 0
+      && EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { dither: 2 } })).length > 0, 'bad bands refused');
+  }, 'look');
 
   // ---------------------------------------------------------------- 5. sound routes
   // record every connect() made while fn runs: which node feeds which, and the gain each gain node starts at

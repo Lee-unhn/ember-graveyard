@@ -230,9 +230,10 @@ if (!live && !spritesOnly && !lookOnly && !kitOnly && !fieldsOnly || sceneOnly) 
 }
 // ---------------------------------------------------------------- engine fields of DEVLOG timeline #55 (tests/fields.spec.js)
 // 'demo': the demo page, none of the new fields set (every default is what the engine did before); 'set': the test atlases and the
-// test CONTENT.spellkit, with the new fields added by tests/lib/fields-fixture.js
+// test CONTENT.spellkit, with the new fields added by tests/lib/fields-fixture.js; 'look': the test CONTENT.look with bands (item 12)
 if (!live && !spritesOnly && !lookOnly && !kitOnly && !sceneOnly || fieldsOnly) {
-  for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit() + '\n' + spellkitInit(), 'window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on', 1]]) {
+  for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit() + '\n' + spellkitInit(), 'window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on', 1],
+    ['look', lookInit({ bands: { bloom: 4, fog: 5, mist: 3, halo: 3 } }), 'window.EGLook && EGLook.state.on', 1]]) {
     const q = await openPage(url, { init });
     try {
       rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed) && ${ready}`, 60000), `fields(${mode}): page booted`);

@@ -66,4 +66,10 @@ export const FIELD_MUTATIONS = [
   ['c, gx % G.N, gz % G.N);', 'c, 0, 0);', 'set'],                                                                                          // every cell shows the tile's top-left part
   ['const T0 = at.meta.size, S = T0 / N, TS', 'const T0 = at.meta.size, S = T0, TS', 'set'],                                              // the pattern is drawn N times too big
   ['gt.repeat.set(140 / N, 140 / N)', 'gt.repeat.set(140, 140)', 'set'],                                                                  // the outer ground keeps one tile per metre
+  // 12. bands
+  ['  if (BD.fog) {', '  if (false) {', 'look'],                                                                                           // the fog stays smooth
+  ['m.fragmentShader = m.fragmentShader.replace(BLOOM_AT,', "m.fragmentShader = m.fragmentShader.replace('@@',", 'look'],                    // the bloom stays smooth
+  ['      if (BD.mist) bandMist();', '', 'look'],                                                                                           // the mist stays smooth
+  ['R = px / 2, K = BD.halo || 4;', 'R = px / 2, K = 4;', 'look'],                                                                          // the halo keeps 4 steps
+  ["unit(v.bands.dither, w + '.dither');", '', 'look'],                                                                                     // dither 2 accepted
 ];

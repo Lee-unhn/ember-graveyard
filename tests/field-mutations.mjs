@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Plant each engine-field defect (tests/lib/field-mutations.mjs, DEVLOG timeline #55) ALONE in a scratch copy and require node tests/unit.mjs --fields-only
-// to turn red, on the page the list names (demo or set). tests/run-all.mjs plants every defect at once, which only proves
+// to turn red, on the page the list names (demo, set or look). tests/run-all.mjs plants every defect at once, which only proves
 // that the suites as a whole notice; this proves each defect is caught.
 //   node tests/field-mutations.mjs [--only=<index>[,<index>...]] [--from=<index>] [--to=<index>]   (about 1 to 2 minutes per defect)
 import { spawnSync } from 'node:child_process';
