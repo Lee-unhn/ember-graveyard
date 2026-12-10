@@ -105,9 +105,9 @@ for(let Y=0;Y<TW;Y++)for(let X=0;X<TW;X++){const q=Y*TW+X,px=X%TPX,py=Y%TPX,
 const NBX=[-1,0,1,-1,0,1,-1,0,1],NBZ=[-1,-1,-1,0,0,0,1,1,1];
 function paintPx(i){const gx=i%GN,gz=(i/GN)|0,px0=gx*TPX,py0=(GN-1-gz)*TPX;
   for(let py=0;py<TPX;py++)for(let px=0;px<TPX;px++){const q=(py0+py)*TW+px0+px,k=q*4,n=NBC[q],sx=gx+NBX[n],sz=gz+NBZ[n],
-    t=TT[sx<0||sz<0||sx>=GN||sz>=GN?i:sz*GN+sx],c=TP[t].col,g=TP[t].glow,j=.82+.36*JB[q]/255;
+    ti=sx<0||sz<0||sx>=GN||sz>=GN?i:sz*GN+sx,t=TT[ti],c=TP[t].col,g=TP[t].glow,j=.82+.36*JB[q]/255;
     tData[k]=c[0]*j;tData[k+1]=c[1]*j;tData[k+2]=c[2]*j;tData[k+3]=c[3];
-    if(g){const gj=.7+.6*JG[q]/255;gData[k]=Math.min(255,g[0]*gj);gData[k+1]=Math.min(255,g[1]*gj);gData[k+2]=Math.min(255,g[2]*gj);gData[k+3]=255}
+    if(g){const gj=(.7+.6*JG[q]/255)*egGK(ti,t);gData[k]=Math.min(255,g[0]*gj);gData[k+1]=Math.min(255,g[1]*gj);gData[k+2]=Math.min(255,g[2]*gj);gData[k+3]=255}
     else{gData[k]=gData[k+1]=gData[k+2]=gData[k+3]=0}}}
 // 改一格先記下，畫面更新時一起重畫（含周圍 3×3），只送變動的橫條
 const tDirty=new Uint8Array(GN*GN),tDirtyList=[];let terrFull=true;

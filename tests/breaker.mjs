@@ -71,7 +71,9 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 const MARK = '/*H*/';
 const REVERSE = [
   // engine fields asked for by a downstream content pack (DEVLOG timeline #55): each line is a main line with one call into the /*H*/ helpers at the end of kit/core.js
-  // swapped in; with none of the new fields set the helpers give back what main had (no extra death tip, no listener, gain-1 sound routes, the game's own random numbers)
+  // swapped in; with none of the new fields set the helpers give back what main had (no extra death tip, no listener, gain-1 sound routes, the game's own random numbers,
+  // a ground-glow factor of exactly 1)
+  ["ti=sx<0||sz<0||sx>=GN||sz>=GN?i:sz*GN+sx,t=TT[ti],c=TP[t].col", "t=TT[sx<0||sz<0||sx>=GN||sz>=GN?i:sz*GN+sx],c=TP[t].col"], ["if(g){const gj=(.7+.6*JG[q]/255)*egGK(ti,t);", "if(g){const gj=.7+.6*JG[q]/255;"],
   ["[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};", "[EG_TERM.gas]:EG_TERM.tipGas};"],
   ["attachLight(p,0xff7a2e,2.3,8);projs.push(p);egProj(p);", "attachLight(p,0xff7a2e,2.3,8);projs.push(p);"], ["attachLight(p,0x6fb8ff,2.6,9,true,.6);projs.push(p);egProj(p);", "attachLight(p,0x6fb8ff,2.6,9,true,.6);projs.push(p);"],
   ["projs.splice(i,1);egPE(p,hit);egCur=p.c;", "projs.splice(i,1);egCur=p.c;"],

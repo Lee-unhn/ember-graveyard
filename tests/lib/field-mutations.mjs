@@ -46,4 +46,12 @@ export const FIELD_MUTATIONS = [
   ['f.cell = C.cells[C.loop || f.follow ? k % n', 'f.cell = C.cells[C.loop ? k % n', 'set'],                                              // a followed custom effect freezes on its last frame
   ['CUSTOM = /^custom:[A-Za-z0-9_-]+$/', 'CUSTOM = /^$/', 'set'],                                                                         // custom keys refused
   ['if (state.active) { EG.pose = pose; EG.fx = fx; }', 'if (state.active) { EG.pose = pose; }', 'set'],                                 // no EG.fx
+  // 14. ground glow fade-in
+  ['if(g){const gj=(.7+.6*JG[q]/255)*egGK(ti,t);', 'if(g){const gj=(.7+.6*JG[q]/255);', 'set'],                                       // the factor is never applied
+  ['egGA[j]=Math.min(1,egGA[j]+dt/egGF.secs);', 'egGA[j]=1;', 'set'],                                                                   // no fade: straight to the cap
+  ['return egGA[j]*egGF.max}', 'return egGA[j]}', 'set'],                                                                               // no cap
+  ['if(egFlashOff!==egGOff){egGOff=egFlashOff;for(const j of egGLit)paintCell(j)}', '', 'set'],                                       // stays dim after flashing is back
+  ['if(!TP[TT[j]].glow){egGT[j]=255;egGA[j]=0;egGLit.splice(n,1)}', 'if(0){}', 'set'],                                                  // a cell glowing again does not fade
+  ['if(CONTENT.render&&CONTENT.render.glowFade)egGlowFade(CONTENT.render.glowFade);', '', 'set'],                                       // the field is ignored
+  ['egGF=v?{secs:.4,max:.5,', 'egGF=v?{secs:.1,max:.5,', 'set'],                                                                       // too fast by default
 ];

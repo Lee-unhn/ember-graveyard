@@ -199,6 +199,27 @@ window.__runFields = async (mode) => {
   });
   test('screen random numbers: CONTENT.render.visualRandom: true turns them on at load', () => { eq(EG.visualRandom(), true, 'on'); }, 'set');
 
+  // ---------------------------------------------------------------- 14. ground glow fades in, cell by cell, while flashing is reduced
+  const GX = 30, GZ = 30, mid = (GZ * GN + GX), gpx = () => gData[(((GN - 1 - GZ) * TPX + (TPX >> 1)) * TW + GX * TPX + (TPX >> 1)) * 4];
+  const block = (t) => { for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) setT((GZ + z) * GN + GX + x, t); };
+  const fullGlow = () => { fresh(); block(TER.SHOCK); vis(1); const v = gpx(); block(TER.SOIL); vis(1); eq(gpx(), 0, 'soil: no glow'); return v; };
+  test('glow fade: off by default; a cell that starts glowing while flashing is reduced is at full brightness at once', () => {
+    eq(EG.glowFade(), null, 'off'); const v = fullGlow(); ok(v > 0, 'charged water glows'); EG.reduceFlashing(true); block(TER.SHOCK); vis(1); eq(gpx(), v, 'full at once'); fresh();
+  }, 'demo');
+  test('glow fade: with it on and flashing reduced the glow rises over >= 0.3 s to at most 0.5, cell by cell; back to full when flashing is back', () => {
+    eq(JSON.stringify(EG.glowFade()), '{"secs":0.4,"max":0.5}', 'CONTENT.render.glowFade: true gives the defaults');
+    const v = fullGlow(); EG.reduceFlashing(true); block(TER.SHOCK); const r = []; for (let f = 0; f < 45; f++) { vis(1); r.push(gpx() / v); }
+    ok(r[0] < .1, 'starts dark: ' + r[0].toFixed(3)); ok(r.every((x, k) => !k || x >= r[k - 1]), 'never drops'); near(r.at(-1), .5, .01, 'ends at 0.5');
+    const t50 = r.findIndex((x) => x >= .5 * .95) / 60; ok(t50 >= .3, 'reaches the cap after >= 0.3 s: ' + t50.toFixed(2));
+    block(TER.SOIL); vis(1); block(TER.SHOCK); vis(1); ok(gpx() / v < .1, 'glowing again later: fades in again');
+    EG.reduceFlashing(false); vis(1); eq(gpx(), v, 'flashing back: full brightness'); block(TER.SOIL); vis(1); block(TER.SHOCK); vis(1); eq(gpx(), v, 'not reduced: full at once'); fresh();
+  }, 'set');
+  test('glow fade: EG.glowFade sets secs and max, false turns it off; bad values are refused', () => {
+    try { eq(JSON.stringify(EG.glowFade({ secs: 1, max: .25 })), '{"secs":1,"max":0.25}', 'set'); const v = fullGlow(); EG.reduceFlashing(true); block(TER.SHOCK); vis(30); near(gpx() / v, .125, .02, 'half way at 0.5 s');
+      vis(40); near(gpx() / v, .25, .01, 'cap 0.25'); eq(EG.glowFade({ secs: 0 }), undefined, 'secs 0 refused'); eq(EG.glowFade([1]), undefined, 'array refused'); eq(EG.glowFade(false), null, 'off'); vis(1); eq(gpx(), v, 'off: full'); }
+    finally { EG.glowFade(true); fresh(); }
+  }, 'set');
+
   // ---------------------------------------------------------------- 5. sound routes
   // record every connect() made while fn runs: which node feeds which, and the gain each gain node starts at
   const wires = (fn) => { const P = AudioNode.prototype, c0 = P.connect, L = []; P.connect = function (d, ...a) { L.push([this, d]); return c0.call(this, d, ...a); };
