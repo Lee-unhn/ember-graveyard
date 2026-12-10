@@ -81,6 +81,27 @@ window.__runFields = async (mode) => {
     finally { EGSprites.actorCfg.spider.an['pose:attack'] = keep; }
   }, 'set');
 
+  // ---------------------------------------------------------------- 3. a monster's own scale and tint (EG.enemyLook)
+  test('monster look: EG.enemyLook scales the 3D model and tints its materials, keeps position and radius, null restores', () => {
+    fresh(); const e = mon('lizard', 3, 3, 1), c0 = e.mats.map((m) => m.color.getHex()), r0 = e.radius;
+    ok(!e.egIn && !e.egLook, 'nothing added before a call');
+    ok(EG.enemyLook(e, { scale: 1.6, tint: [1, 0.5, 0.25] }), 'accepted'); eq(e.egIn.scale.x, 1.6, 'model group scaled'); eq(e.g.scale.x, 1, 'the monster group itself (hit wobble) untouched');
+    const c = new THREE.Color(c0[0]).multiply(new THREE.Color(1, 0.5, 0.25)).getHex(); eq(e.mats[0].color.getHex(), c, 'first material tinted');
+    eq(e.radius, r0, 'radius unchanged'); eq(e.pos, e.g.position, 'position still the group position');
+    ok(EG.enemyLook(e, { tint: 0x80ff00 }), 'hex tint'); eq(e.egIn.scale.x, 1.6, 'scale kept when only tint changes');
+    ok(!EG.enemyLook(e, { scale: -1 }) && !EG.enemyLook({}, { scale: 2 }) && !EG.enemyLook(e, { tint: [1, 2] }), 'bad values refused');
+    ok(EG.enemyLook(e, null), 'reset'); eq(e.egIn.scale.x, 1, 'scale back'); eq(e.mats.map((m) => m.color.getHex()).join(), c0.join(), 'colours back exactly');
+  });
+  test('monster look: a sprite monster is drawn at the new size with the tint on its vertex colours; others unchanged', () => {
+    fresh(); const a = mon('spider', 4, 0, 1), b = mon('spider', -4, 0, 1); vis(1);
+    const w0 = EGSprites.debug(a).w, h0 = EGSprites.debug(a).h, col = (x) => [...EGSprites.debug(x).mesh.geometry.attributes.color.array.slice(0, 3)].map((v) => +v.toFixed(3)).join();
+    EG.enemyLook(a, { scale: 1.5, tint: [1, 0.5, 0.25] }); vis(1);
+    near(EGSprites.debug(a).w, w0 * 1.5, 1e-9, 'width x1.5'); near(EGSprites.debug(a).h, h0 * 1.5, 1e-9, 'height x1.5'); eq(col(a), '1,0.5,0.25', 'tinted');
+    eq(EGSprites.debug(b).w, w0, 'the other spider keeps its size'); eq(col(b), '1,1,1', 'and its colour');
+    a.flash = 0.05; vis(1); const f = 1 + 2.5; eq(col(a), [f, f * 0.5, f * 0.25].map((v) => +v.toFixed(3)).join(), 'the hit flash still brightens on top of the tint');
+    a.flash = 0; EG.enemyLook(a, null); vis(1); eq(EGSprites.debug(a).w, w0, 'reset size'); eq(col(a), '1,1,1', 'reset colour');
+  }, 'set');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

@@ -194,7 +194,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     }
   }
   const rec = (cfg) => ({ cfg, m: quad(cfg.mat), sh: cfg.shadow ? shadow() : null, anim: '', t: 0, dir: 'down', hurt: 0, pf: 0, cell: -1, flip: false, x: 0, y: 0, z: 0 });
-  const dur = (an, dir) => { const s = an && pick(an, dir)[0]; return s ? s.cells.length / s.fps : 0; };
+  const ONE = [1, 1, 1], dur = (an, dir) => { const s = an && pick(an, dir)[0]; return s ? s.cells.length / s.fps : 0; };
   // s: { x, y, z, dx, dz (facing on the ground), moving, dead, cast (spell id or ''), castK (0..1), hurt (true on the frame a hit lands), flash }
   function show(R, s, dt) {
     const C = R.cfg; R.dir = dirOf(s.dx, s.dz, R.dir);
@@ -205,11 +205,11 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     if (a !== R.anim) { R.anim = a; R.t = 0; } else R.t += dt;
     const [S, flip] = pick(C.an[a], R.dir), n = S.cells.length;
     const i = s.cast && /^cast/.test(a) ? Math.min(n - 1, Math.floor(s.castK * n)) : S.loop ? Math.floor(R.t * S.fps) % n : Math.min(n - 1, Math.floor(R.t * S.fps));
-    const M = C.at.meta, w = M.frameW / C.ppu, h = M.frameH / C.ppu, p = snap(v3.set(s.x, 0, s.z));
+    const M = C.at.meta, L = s.look, k = L ? L.scale : 1, w = M.frameW / C.ppu * k, h = M.frameH / C.ppu * k, p = snap(v3.set(s.x, 0, s.z));   // look: EG.enemyLook
     R.cell = S.cells[i]; R.flip = flip; R.x = p.x; R.y = s.y; R.z = p.z; R.w = w; R.h = h;
     setCell(R.m, C.at, R.cell, flip, w, h); R.m.position.set(p.x, s.y, p.z); R.m.quaternion.copy(camera.quaternion);
-    const f = s.flash ? 1 + 2.5 * (typeof egFlashOff !== 'undefined' && egFlashOff ? .3 : 1) : 1; tint(R.m, f, f, f);
-    if (R.sh) { R.sh.position.set(p.x, .03, p.z); R.sh.scale.set(C.shadow * 2, C.shadow, 1); }
+    const f = s.flash ? 1 + 2.5 * (typeof egFlashOff !== 'undefined' && egFlashOff ? .3 : 1) : 1, c = L ? L.tint : ONE; tint(R.m, f * c[0], f * c[1], f * c[2]);
+    if (R.sh) { R.sh.position.set(p.x, .03, p.z); R.sh.scale.set(C.shadow * 2 * k, C.shadow * k, 1); }
   }
   // a pose the content asks for (EGSprites.pose / EG.pose): an extra action 'pose:<name>' shown instead of cast, hurt, walk and idle until it runs out
   const poseOf = (x) => x.egPose && x.egPose.until > time ? x.egPose.name : '';
@@ -240,7 +240,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       let R = mons.get(e); if (!R) { R = rec(C); R.lx = e.pos.x; R.lz = e.pos.z; mons.set(e, R); }
       R.seen = true; R.dying = e.dying >= 0;
       const mx = e.pos.x - R.lx, mz = e.pos.z - R.lz, mv = dt > 0 && Math.hypot(mx, mz) / dt > .25;
-      show(R, { x: e.pos.x, y: e.pos.y, z: e.pos.z, dx: Math.sin(e.rotY), dz: Math.cos(e.rotY), moving: mv && e.alive, dead: !e.alive, cast: '', castK: 0, hurt: (e.flinch || 0) > R.pf + 1e-9, flash: e.flash > 0, pose: e.alive ? poseOf(e) : '' }, dt);
+      show(R, { x: e.pos.x, y: e.pos.y, z: e.pos.z, dx: Math.sin(e.rotY), dz: Math.cos(e.rotY), moving: mv && e.alive, dead: !e.alive, cast: '', castK: 0, hurt: (e.flinch || 0) > R.pf + 1e-9, flash: e.flash > 0, pose: e.alive ? poseOf(e) : '', look: e.egLook }, dt);
       R.pf = e.flinch || 0; R.lx = e.pos.x; R.lz = e.pos.z; e.g.visible = false;
     }
     // a monster that left the list: a dying one finishes its fall animation (and lies for `corpse` seconds), anything else goes at once

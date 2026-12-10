@@ -361,3 +361,12 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // detonate（kit/spellkit.js 自己帶著飛的那顆引爆）、clear（清空特效、新的一局）；同一顆只報一次消失。沒人聽時什麼都不做
 /*H*/ function egProj(p){egEmit('projSpawn',{proj:p,kind:p.kind,cast:p.c||null})}
 /*H*/ function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;egEmit('projEnd',{proj:p,kind:p.kind,cast:p.c||null,why:w||(hit?'hit':p.life<=0?'expire':'wall'),x:p.pos.x,z:p.pos.z})}
+/*H*/ // 怪物個體的外觀：EG.enemyLook(怪, { scale, tint })。scale（大於 0）乘在原本大小上；tint＝[r, g, b]（0–4，1＝不變）或 0xrrggbb，乘在顏色上；
+/*H*/ // 傳 null 還原。只改畫面（3D 模型包一層群組來縮放、乘各自的材質顏色；像素圖由 kit/sprites.js 讀 e.egLook），碰撞半徑與判定不變
+/*H*/ function egLookE(e,o){if(!enemies.includes(e)||o!==null&&(!o||typeof o!=='object'))return!!egW('enemyLook: not a monster or not an object');
+/*H*/   const L=e.egLook||{scale:1,tint:[1,1,1]},t=o&&(typeof o.tint==='number'?[o.tint>>16&255,o.tint>>8&255,o.tint&255].map(x=>x/255):o.tint);
+/*H*/   if(o&&o.scale!==undefined&&!(typeof o.scale==='number'&&o.scale>0&&isFinite(o.scale))||o&&o.tint!==undefined&&!(Array.isArray(t)&&t.length===3&&t.every(x=>typeof x==='number'&&x>=0&&x<=4)))return!!egW('enemyLook: scale must be > 0, tint [r, g, b] (0-4) or 0xrrggbb');
+/*H*/   if(o===null){L.scale=1;L.tint=[1,1,1]}else{if(o.scale!==undefined)L.scale=o.scale;if(t)L.tint=t.slice()}e.egLook=L;
+/*H*/   if(!e.egIn){const g=new THREE.Group();for(const k of [...e.g.children])g.add(k);e.g.add(g);e.egIn=g}e.egIn.scale.setScalar(L.scale);
+/*H*/   for(const m of e.mats){const u=m.userData;if(!u.c0)u.c0=m.color.clone();m.color.copy(u.c0).multiply(new THREE.Color(L.tint[0],L.tint[1],L.tint[2]))}return true}
+/*H*/ EG.enemyLook=egLookE;
