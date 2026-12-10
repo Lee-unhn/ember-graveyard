@@ -51,7 +51,8 @@
       if (p.order !== undefined && typeof p.order !== 'boolean') W(w + '.order', ' true 或 false');
       if (p[PROPS[k][0]] === undefined) W(w + '.' + PROPS[k][0], '格子（這種擺設的基本樣子）');
       for (const s of PROPS[k]) if (p[s] !== undefined && !setOk(p[s])) W(w + '.' + s, '格子清單（每個擺設固定挑一格）或 { frames, fps } 動畫'); }
-    if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow'], w);
+    if (obj(v.ground, C + '.ground')) { const g = v.ground, w = C + '.ground'; atl(g, w); keys(g, ['atlas', 'tiles', 'detail', 'glow', 'span'], w);
+      if (g.span !== undefined && !(Number.isInteger(g.span) && g.span >= 1 && g.span <= 8)) W(w + '.span', '1 到 8 的整數');
       if (!isObj(g.tiles)) W(w + '.tiles', '物件：{ 地形名: 地磚 }');
       else for (const [k, s] of Object.entries(g.tiles)) { if (k !== 'default' && !(k in TER)) { warn(w + '.tiles.' + k + ' 不是地形名（' + Object.keys(TER).join('、') + '），略過'); continue; }
         if (!setOk(s)) W(w + '.tiles.' + k, '地磚清單（每格依座標固定挑一塊）或 { frames, fps } 動畫'); }
@@ -291,35 +292,39 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   function buildGround() {
     const g = SP.ground; if (!isObj(g)) return; const at = A[g.atlas]; if (!at) return;
     if (at.meta.kind !== 'tile') return warn('CONTENT.sprites.ground 的圖集要是 tile 種類，地面維持原樣');
-    const S = at.meta.size, TS = GN * S;
-    if (TS > renderer.capabilities.maxTextureSize) return warn('CONTENT.sprites.ground：地磚 ' + S + ' 像素時地面貼圖 ' + TS + ' 超過顯示卡上限，地面維持原樣');
+    // span N: one tile covers N x N cells at the atlas's own pixel size (each cell shows its 1/N part), so the ground texture is N times smaller per side
+    let N = g.span || 1; if (at.meta.size % N) { warn('CONTENT.sprites.ground.span：地磚 ' + at.meta.size + ' 像素不能平分成 ' + N + ' 份，改用 1'); N = 1; }
+    const T0 = at.meta.size, S = T0 / N, TS = GN * S;
+    if (TS > renderer.capabilities.maxTextureSize) return warn('CONTENT.sprites.ground：地磚 ' + T0 + ' 像素、跨 ' + N + ' 格時地面貼圖 ' + TS + ' 超過顯示卡上限，地面維持原樣');
     const spec = {}; for (const [k, s] of Object.entries(g.tiles)) { const x = fset(s, at, 'CONTENT.sprites.ground.tiles.' + k); if (x) spec[k] = x; }
     const fall = spec.default || spec.SOIL || Object.values(spec)[0]; if (!fall) return;
     const byT = []; for (const [k, i] of Object.entries(TER)) byT[i] = spec[k] || (k === 'VOID' ? null : fall);   // VOID (outside a scene) without its own tile: a flat dark tile
     const H1 = new Float32Array(GN * GN), H2 = new Float32Array(GN * GN);
-    for (let i = 0; i < GN * GN; i++) { H1[i] = h2((i % GN) * 7 + 101, Math.floor(i / GN) * 13 + 57); H2[i] = h2((i % GN) * 3 + 911, Math.floor(i / GN) * 5 + 3); }
+    for (let i = 0; i < GN * GN; i++) { const X = i % GN - i % GN % N, Z = Math.floor(i / GN) - Math.floor(i / GN) % N;   // the cells of one N x N block share their tile
+      H1[i] = h2(X * 7 + 101, Z * 13 + 57); H2[i] = h2(X * 3 + 911, Z * 5 + 3); }
     const data = new Uint8Array(TS * TS * 4), tex = new T.DataTexture(data, TS, TS, T.RGBAFormat);
     tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-    Object.assign(G, { on: true, at, S, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
+    Object.assign(G, { on: true, at, S, N, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
     terrMat.map = tex; terrMat.transparent = false; terrMat.needsUpdate = true;
-    // outside the 88 x 88 terrain grid the ground keeps going: give it the soil tile, one tile per unit
-    const c = document.createElement('canvas'); c.width = c.height = S; const cx = c.getContext('2d'), im = cx.createImageData(S, S); paintTile(im.data, S, 0, 0, pickSet(byT[TER.SOIL], 0, 0, 0)); cx.putImageData(im, 0, 0);
-    const gt = new T.CanvasTexture(c); gt.wrapS = gt.wrapT = T.RepeatWrapping; gt.repeat.set(140, 140); gt.magFilter = gt.minFilter = T.NearestFilter; gt.generateMipmaps = false;
+    // outside the 88 x 88 terrain grid the ground keeps going: give it the soil tile, one tile per N units
+    const c = document.createElement('canvas'); c.width = c.height = T0; const cx = c.getContext('2d'), im = cx.createImageData(T0, T0); paintTile(im.data, T0, 0, 0, pickSet(byT[TER.SOIL], 0, 0, 0), 0, 0, T0); cx.putImageData(im, 0, 0);
+    const gt = new T.CanvasTexture(c); gt.wrapS = gt.wrapT = T.RepeatWrapping; gt.repeat.set(140 / N, 140 / N); gt.magFilter = gt.minFilter = T.NearestFilter; gt.generateMipmaps = false;
     ground.material.map = gt; ground.material.needsUpdate = true;
     G.glow = scene.children.find((o) => o.material === glowMat); if (G.glow && g.glow !== true) G.glow.visible = false;
     G.detail = g.detail === true; state.tiles = true;
   }
-  // copy tile `cell` of the tile atlas into an RGBA buffer `dst` (row length `dw`) at x, y, top row last (textures start at the bottom)
-  function paintTile(dst, dw, x, y, cell) {
-    if (cell < 0) { const S0 = (G.at || A[SP.ground.atlas]).meta.size, c = TP[TER.VOID].col; for (let r = 0; r < S0; r++) for (let k = 0; k < S0; k++) { const d = ((y + r) * dw + x + k) * 4; dst[d] = c[0]; dst[d + 1] = c[1]; dst[d + 2] = c[2]; dst[d + 3] = 255; } return; }
-    const at = G.at || A[SP.ground.atlas], M = at.meta, S = M.size, sx = (cell % M.cols) * S, sy = Math.floor(cell / M.cols) * S, px = at.px;
-    for (let r = 0; r < S; r++) { const s = ((sy + r) * at.W + sx) * 4, d = ((y + S - 1 - r) * dw + x) * 4; for (let k = 0; k < S * 4; k++) dst[d + k] = px[s + k]; }
+  // copy the n x n part (ox, oy: which part, counted in n from the tile's top left) of tile `cell` of the tile atlas into an RGBA buffer `dst`
+  // (row length `dw`) at x, y, top row last (textures start at the bottom); n is one cell (the whole tile unless ground.span cuts it)
+  function paintTile(dst, dw, x, y, cell, ox = 0, oy = 0, n = G.S) {
+    if (cell < 0) { const c = TP[TER.VOID].col; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) { const d = ((y + r) * dw + x + k) * 4; dst[d] = c[0]; dst[d + 1] = c[1]; dst[d + 2] = c[2]; dst[d + 3] = 255; } return; }
+    const at = G.at, M = at.meta, S = M.size, sx = (cell % M.cols) * S + ox * n, sy = Math.floor(cell / M.cols) * S + oy * n, px = at.px;
+    for (let r = 0; r < n; r++) { const s = ((sy + r) * at.W + sx) * 4, d = ((y + n - 1 - r) * dw + x) * 4; for (let k = 0; k < n * 4; k++) dst[d + k] = px[s + k]; }
   }
   const tileFor = (i) => { const s = G.byT[TT[i]]; return s ? pickSet(s, G.H1[i], G.H2[i], time) : -2; };
   function updateGround() {
     if (!G.on) return; const { S, TS, shown, lo, hi } = G; let area = 0; lo.fill(GN); hi.fill(-1);
     for (let i = 0; i < GN * GN; i++) { const c = tileFor(i); if (c === shown[i]) continue; shown[i] = c;
-      const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
+      const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c, gx % G.N, gz % G.N); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
     for (let z = 0; z < GN; z++) if (hi[z] >= 0) area += hi[z] - lo[z] + 1;
     if (!area) return;
     if (G.full || area > GN * GN * .35) { G.tex.needsUpdate = true; G.full = false; G.up++; return; }
