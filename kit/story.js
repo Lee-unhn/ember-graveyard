@@ -117,7 +117,7 @@ function bossAI(e,dt){e.shockT-=dt;
   if(f<.5&&!e.flags.dark){e.flags.dark=true;setDark(1);after(9,()=>setDark(0));playDialog(EG_FLOW.half,null)}
   if(f<.33&&!e.flags.s2){e.flags.s2=true;summon(e,9);note(`更多${EG_TERM.undead}從墳裡爬出來`)}}
 function updateShocks(dt){for(let i=shocks.length-1;i>=0;i--){const s=shocks[i];s.t+=dt;const k=s.t/1.5,r=1+k*13;s.mesh.scale.setScalar(r);s.mesh.material.opacity=.9*(1-k*.6);
-  for(const p of props)if(p.state==='up'&&(p.kind==='tomb'||p.kind==='fence')&&Math.abs(Math.hypot(p.x-s.x,p.z-s.z)-r)<.8){p.hp-=3;if(p.hp<=0)breakProp(p,new V3(s.x,0,s.z))}
+  for(const p of props)if(p.state==='up'&&!p.off&&(p.kind==='tomb'||p.kind==='fence')&&Math.abs(Math.hypot(p.x-s.x,p.z-s.z)-r)<.8){p.hp-=3;if(p.hp<=0)breakProp(p,new V3(s.x,0,s.z))}
   if(!s.hit&&player.alive&&r>2.2){const d=Math.hypot(player.pos.x-s.x,player.pos.z-s.z);if(Math.abs(d-r)<.75){s.hit=true;hurtPlayer(22,EG_TERM.bossShock);flash(player.pos.clone().setY(1),0xa05cff,3,6,.3)}}
   rate(s,'p',90,dt,()=>{const a=rand(0,TAU);ADD.emit({x:s.x+Math.cos(a)*r,y:.15,z:s.z+Math.sin(a)*r,vy:rand(.5,1.5),kind:3,fm:2,frame:0,life:.4,s0:.35,s1:.05,r:.65,g:.35,b:1,a0:.9,a1:0})});
   if(k>=1){scene.remove(s.mesh);s.mesh.material.dispose();shocks.splice(i,1)}}}

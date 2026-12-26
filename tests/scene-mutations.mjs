@@ -2,7 +2,7 @@
 // Plant each scene-switch defect (tests/lib/scene-mutations.mjs) ALONE in a scratch copy and require node tests/unit.mjs --scene-only
 // to turn red, on the scene page the list names (demo, look or spellkit). tests/run-all.mjs plants every defect at once, which only proves
 // that the suites as a whole notice; this proves each defect is caught.
-//   node tests/scene-mutations.mjs [--only=<index>[,<index>...]] [--from=<index>] [--to=<index>]   (about 1 to 2 minutes per defect)
+//   node tests/scene-mutations.mjs [--only=<index>[,<index>...]] [--from=<index>] [--to=<index>]   (under a minute per defect: only the page the list names is run)
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -23,7 +23,7 @@ for (const [i, [needle, repl, suite]] of SCENE_MUTATIONS.entries()) {
     const hit = files.filter((f) => readFileSync(f, 'utf8').includes(needle));
     if (hit.length !== 1) { rows.push([i, needle, `needle found in ${hit.length} files`]); console.log(`${i}. ${rows.at(-1)[2]}`); continue; }
     writeFileSync(hit[0], readFileSync(hit[0], 'utf8').replace(needle, () => repl));
-    const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'unit.mjs'), '--scene-only'], { env: { ...process.env, EG_ROOT: dir }, encoding: 'utf8', timeout: 900000 });
+    const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'unit.mjs'), '--scene-only', `--scene-mode=${suite}`], { env: { ...process.env, EG_ROOT: dir }, encoding: 'utf8', timeout: 900000 });
     const fails = (r.stdout || '').split('\n').filter((l) => /^\s+FAIL /.test(l) && l.includes(`scene(${suite})`)).map((l) => l.trim().slice(5, 110));
     rows.push([i, needle, r.status !== 0 && fails.length ? `RED (${fails.length}): ${fails[0] || '(runner)'}` : 'GREEN - not caught']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
