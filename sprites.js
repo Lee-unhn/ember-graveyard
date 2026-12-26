@@ -262,19 +262,27 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   function dropMonsters() { for (const R of mons.values()) releaseRec(R); mons.clear(); }
 
   // ---------------------------------------------------------------- props: tombstones, trees, sarcophagi, towers (logic, collision and breaking stay as they are)
-  const propRecs = [];
+  const propRecs = [], propCfg = {};
+  const addProp2D = (kind, p, idx) => propRecs.push({ kind, p, g: p.tower ? p.tower.beam.parent : p.g, cfg: propCfg[kind], idx, m: quad(propCfg[kind].mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 });
   function buildProps() {
     const P = isObj(SP.props) ? SP.props : {};
     for (const [k, c] of Object.entries(P)) {
       const at = A[c.atlas]; if (!PROPS[k] || !at) continue;
       const st = {}; for (const s of PROPS[k]) if (c[s] !== undefined) { const x = fset(c[s], at, 'CONTENT.sprites.props.' + k + '.' + s); if (x) st[s] = x; }
       if (!st[PROPS[k][0]]) continue;
-      const cfg = { at, st, ppu: c.ppu || PPU, mat: mat(at, c.lit !== false), order: c.order === true };   // order: the n-th prop of this kind takes the n-th entry
-      const list = k === 'tower' ? TOWERS.map((t) => ({ tower: t, x: t.x, z: t.z })) : props.filter((p) => p.kind === k);
-      for (const [idx, p] of list.entries()) { const g = p.tower ? p.tower.beam.parent : p.g; propRecs.push({ kind: k, p, g, cfg, idx, m: quad(cfg.mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 }); }
+      propCfg[k] = { at, st, ppu: c.ppu || PPU, mat: mat(at, c.lit !== false), order: c.order === true };   // order: the n-th prop of this kind takes the n-th entry
+      const list = k === 'tower' ? TOWERS.map((t) => ({ tower: t, x: t.x, z: t.z })) : props.filter((p) => p.kind === k && (!egSc || p.off));
+      for (const [idx, p] of list.entries()) addProp2D(k, p, idx);
     }
+    sceneProps();
+  }
+  // a scene's own props get a sprite while the scene lasts (counted from 0 per kind for `order`)
+  function sceneProps() {
+    for (let i = propRecs.length - 1; i >= 0; i--) { const R = propRecs[i]; if (!R.p.tower && !props.includes(R.p)) { free(R.m); propRecs.splice(i, 1); } }
+    const n = {}; if (egSc) for (const p of props) if (!p.off && propCfg[p.kind]) { n[p.kind] = (n[p.kind] || 0) + 1; if (!propRecs.some((R) => R.p === p)) addProp2D(p.kind, p, n[p.kind] - 1); }
     state.props = propRecs.length;
   }
+  EG.on('sceneEnter', sceneProps); EG.on('sceneLeave', sceneProps);
   const propState = (R) => {
     const p = R.p; if (R.kind === 'tower') return p.tower.lit || p.tower.pulse ? 'lit' : 'unlit';
     if (p.state === 'up') return 'up'; if (R.kind === 'tomb') return 'fallen'; if (R.kind === 'sarc') return 'broken';
