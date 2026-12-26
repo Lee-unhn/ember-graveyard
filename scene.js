@@ -28,7 +28,7 @@ const egScProp=(f,a)=>egVis(f,true)(a);
 function egScPropPut(P){const own=[];let nf=0;
   for(const {kind,x,z,rot} of P.props){const X=Math.round(x*16),Z=Math.round(z*16),h=h2(X+31,Z-17),ob={x,z,r:.6};let N;
     const a=rot!==null?rot*Math.PI/180:kind==='fence'?Math.PI/2-Math.atan2(z-P.cz,x-P.cx):h2(X-5,Z+77)*TAU;
-    if(kind==='fence'){if(!nf){for(let i=0;i<FENCE_N;i++)setFence(i,false);fencePosts.visible=fenceRails.visible=true;fencePosts.frustumCulled=fenceRails.frustumCulled=false}
+    if(kind==='fence'){if(!nf){for(let i=0;i<FENCE_N;i++)setFence(i,false);fencePosts.visible=fenceRails.visible=true;}
       const o=new THREE.Object3D();o.rotation.y=a;for(let k=0;k<3;k++){o.position.set(x,[.8,.55,1.3][k],z);o.scale.x=k?EG_SC_SEG:1;o.updateMatrix();k?fenceRails.setMatrixAt(nf*2+k-1,o.matrix):fencePosts.setMatrixAt(nf,o.matrix)}
       N={kind,idx:nf++,x,z,ob,hp0:2}}
     else{const L=props.filter(p=>p.off&&p.kind===kind),T=L[Math.floor(h*L.length)],g=T.g.clone();ob.r=T.ob.r0;
@@ -38,7 +38,7 @@ function egScPropPut(P){const own=[];let nf=0;
     obstacles.push(ob);own.push(addProp(N))}
   return own}
 function egScPropDrop(own){for(const p of own){p.off=true;if(p.g)scene.remove(p.g);if(p.mat)p.mat.dispose();props.splice(props.indexOf(p),1);obstacles.splice(obstacles.indexOf(p.ob),1)}
-  if(own.some(p=>p.kind==='fence')){for(const p of props)if(p.kind==='fence')setFence(p.idx,p.state==='up');fencePosts.frustumCulled=fenceRails.frustumCulled=true}}
+  if(own.some(p=>p.kind==='fence'))for(const p of props)if(p.kind==='fence')setFence(p.idx,p.state==='up');}
 // 場景的格子：IN[i]＝這格在場景裡的地形，-1＝場外。座標（paint、spawn、rows）都以 center 為原點
 function egSceneParse(d){
   if(!d||typeof d!=='object'||Array.isArray(d)){egW('enterScene: not an object');return null}
