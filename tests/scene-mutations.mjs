@@ -25,7 +25,7 @@ for (const [i, [needle, repl, suite]] of SCENE_MUTATIONS.entries()) {
     writeFileSync(hit[0], readFileSync(hit[0], 'utf8').replace(needle, () => repl));
     const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'unit.mjs'), '--scene-only', `--scene-mode=${suite}`], { env: { ...process.env, EG_ROOT: dir }, encoding: 'utf8', timeout: 900000 });
     const fails = (r.stdout || '').split('\n').filter((l) => /^\s+FAIL /.test(l) && l.includes(`scene(${suite})`)).map((l) => l.trim().slice(5, 110));
-    rows.push([i, needle, r.status !== 0 && fails.length ? `RED (${fails.length}): ${fails[0] || '(runner)'}` : 'GREEN - not caught']);
+    rows.push([i, needle, r.status === 0 ? 'GREEN - not caught' : fails.length ? `RED (${fails.length}): ${fails[0]}` : `NO RESULT (exit ${r.status ?? r.signal}): ${(r.stderr || r.stdout || '').trim().split('\n').at(-1).slice(0, 160)}`]);   // a runner that crashed proves nothing either way
   } finally { rmSync(dir, { recursive: true, force: true }); }
   console.log(`${rows.at(-1)[0]}. ${rows.at(-1)[2]}\n     ${rows.at(-1)[1].slice(0, 110)}`);
 }

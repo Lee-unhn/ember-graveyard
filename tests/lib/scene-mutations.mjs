@@ -32,7 +32,7 @@ export const SCENE_MUTATIONS = [
   ['x=cx+egNum(p[0],NaN),z=cz+egNum(p[1],NaN)', 'x=egNum(p[0],NaN),z=egNum(p[1],NaN)', 'demo'],                                      // the scene's centre is ignored
   ['rot!==null?rot*Math.PI/180:', '', 'demo'],                                                                                          // rot is ignored
   ['g.visible=true;scene.add(g);', 'scene.add(g);', 'demo'],                                                                            // a copy of a hidden prop stays hidden
-  [';fencePosts.frustumCulled=fenceRails.frustumCulled=false}', '}', 'demo'],                                                           // scene fences vanish when the field's middle is off screen
+  ["if(own.some(p=>p.kind==='fence'))for(", "if(own.some(p=>p.kind==='fence'))fencePosts.frustumCulled=true;for(", 'demo'],                           // after a room with fences the field's own vanish when the arena's middle is off screen
   ['N.mat=T.mat.clone();', 'N.mat=T.mat;', 'demo'],                                                                                      // a scene tree chars a tree of the field
   ['N.lid.position.copy(T.lid0);', '', 'demo'],                                                                                          // the copy of an opened sarcophagus is open
   ['egScProp(egScPropDrop,S.own);', '', 'demo'],                                                                                                  // scene props stay after leaving
@@ -61,4 +61,5 @@ export const SCENE_MUTATIONS = [
   ['const show = !!I.m && up(I.owner) && !egSc;', 'const show = !!I.m && up(I.owner);', 'look'],                                       // decorations stay in the room
   ['else if (o.off) k = 0;', '', 'look'],                                                                                               // tower halos glow in the room
   ["EG.on('sceneEnter', () => { if (!backAway) backAway = new Map(back); back.clear(); state.back = 0; });", '', 'spellkit'],          // field returns leak into the room
+  ['fencePosts.visible=fenceRails.visible=true;', '', 'demo'],                                                                            // fences of a scene are not drawn
 ];
