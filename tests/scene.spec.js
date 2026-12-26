@@ -1,5 +1,5 @@
 // Scene switch tests (EG.enterScene / EG.leaveScene / EG.scene, kit/world.js and the hooks in story.js, combat.js, blink.js,
-// sprites.js, look.js, spellkit.js). Injected into a page; game time is advanced by calling the engine's own logic()/visuals().
+// sprites.js, look.js, spellkit.js) and the scene's own props. Injected into a page; game time is advanced by calling the engine's own logic()/visuals().
 //   __runScene('demo')      the demo page (no optional modules)
 //   __runScene('look')      the test CONTENT.look with the test atlases (pixel tiles, prop sprites, decorations, tower halos)
 //   __runScene('spellkit')  the test CONTENT.spellkit (cells that return to their old type after a timed state)
@@ -140,6 +140,82 @@ window.__runScene = async (mode) => {
     fresh(); const was = EG.blinkEnabled(); EG.enableBlink(true); EG.enterScene(ROOM); player.pos.set(8, 0, 0); cds.blink = 0;
     EG.blink(1, 0); ok(Math.hypot(player.pos.x, player.pos.z) <= ROOM.r, 'stayed in: ' + player.pos.x.toFixed(2)); EG.enableBlink(was);
   });
+  // ---------------------------------------------------------------- the scene's own props (props: [...])
+  // centre away from the origin, so a prop placed without it lands somewhere else
+  const YARD = { name: 'yard', shape: 'circle', r: 12, center: [6, -4], floor: 'SOIL', spawn: [0, 8], props: [{ kind: 'tomb', x: 3, z: 0, rot: 0 }, { kind: 'tree', x: -4, z: 0 }, { kind: 'sarc', x: 0, z: -4, rot: 90 },
+    { kind: 'fence', rot: 0, at: [[-2, -8], [0, -8], [2, -8, 45]] }] };
+  const V = (x, z) => new THREE.Vector3(x, 0, z), mine = (k) => props.filter((p) => !p.off && (!k || p.kind === k)), NP = props.length, NO = obstacles.length;
+  const fenceHash = () => { let h = 0; for (const m of [fencePosts, fenceRails]) for (const v of m.instanceMatrix.array) h = (h * 31 + Math.round(v * 1e4)) >>> 0; return h; };
+  const poses = (l) => JSON.stringify(l.map((p) => [p.kind, p.state, p.hp, +p.t.toFixed(6), p.ob && p.ob.r, p.g ? [...p.g.position.toArray(), ...p.g.quaternion.toArray(), ...p.g.scale.toArray()].map((v) => +v.toFixed(9)) : 0, p.mat ? p.mat.color.getHex() : 0]));
+  const clean = (why) => { eq(props.length, NP, why + ': props'); eq(obstacles.length, NO, why + ': obstacles'); ok(props.every((p) => !p.off), why + ': field props on'); };
+  const yardAt = (p, x, z) => { near(p.x, 6 + x, 1e-9, p.kind + ' x'); near(p.z, -4 + z, 1e-9, p.kind + ' z'); };
+  test('scene props: a scene without them (or with an empty list) has none, exactly as before', () => {
+    fresh(); for (const s of [ROOM, Object.assign({ props: [] }, ROOM)]) { const W = warns(); ok(EG.enterScene(s), 'in'); W.done(); eq(W.w.length, 0, 'no warning'); eq(props.length, NP, 'nothing added'); eq(obstacles.length, NO, 'no obstacle added');
+      ok(props.every((p) => p.off) && obstacles.every((o) => !o.r) && !fencePosts.visible && !fenceRails.visible, 'the field is put away'); EG.leaveScene(); clean('left'); }
+  });
+  test('scene props: placed around the centre, visible, turned by rot (degrees), the field\'s own ones stay hidden', () => {
+    fresh(); ok(EG.enterScene(YARD), 'in'); step(2); eq(mine().map((p) => p.kind).join(), 'tomb,tree,sarc,fence,fence,fence', 'six props, in the order given'); const [a, b, c, f0, , f2] = mine();
+    yardAt(a, 3, 0); yardAt(b, -4, 0); yardAt(c, 0, -4); yardAt(f0, -2, -8); yardAt(f2, 2, -8);
+    const spr = window.EGSprites && EGSprites.state.active; for (const p of [a, b, c]) { ok(scene.children.includes(p.g), p.kind + ' in the scene'); ok(p.g.visible === !spr || EGSprites.debug(p), p.kind + ' drawn'); near(p.g.position.x, p.x, 1e-9, p.kind + ' mesh x'); near(p.g.position.z, p.z, 1e-9, p.kind + ' mesh z'); }
+    if (!spr) ok([a, b, c].every((p) => p.g.visible), '3D models visible'); near(a.g.rotation.y, 0, 1e-9, 'tomb rot 0'); near(c.g.rotation.y, Math.PI / 2, 1e-9, 'sarcophagus rot 90');
+    ok(props.filter((p) => p.off).length === NP, 'field props hidden'); ok(fencePosts.visible && fenceRails.visible && !fencePosts.frustumCulled && !fenceRails.frustumCulled, 'fence meshes shown, never culled');
+    const m = new THREE.Matrix4(), q = new THREE.Vector3(), r = new THREE.Quaternion(), s = new THREE.Vector3(); fencePosts.getMatrixAt(2, m); m.decompose(q, r, s); near(q.x, f2.x, 1e-5, 'post x'); near(q.z, f2.z, 1e-5, 'post z'); near(s.y, 1, 1e-5, 'post size');
+    fenceRails.getMatrixAt(4, m); m.decompose(q, r, s); near(new THREE.Euler().setFromQuaternion(r).y, Math.PI / 4, 1e-5, 'third number of a place turns that one'); near(s.x, 2 * Math.PI * 44 / FENCE_N, 1e-5, 'rail length'); fencePosts.getMatrixAt(3, m); m.decompose(q, r, s); ok(s.y < 0.01, 'unused segments not drawn');
+  });
+  test('scene props: they block the mage and monsters, a fence too; the mage walks up to the tomb and no further', () => {
+    fresh(); EG.enterScene(YARD); const [a, b, c, f] = mine(); for (const p of [a, b, c, f]) { ok(p.ob.r > 0.3, p.kind + ' has a radius'); const q = V(p.x + 0.1, p.z); pushOut(q, 0.4); ok(Math.hypot(q.x - p.x, q.z - p.z) >= p.ob.r + 0.4 - 1e-6, p.kind + ' pushes out'); }
+    player.pos.set(a.x - 2.5, 0, a.z); keys[KB.right] = true; step(150); keys[KB.right] = false; ok(player.pos.x > a.x - 2.4 && player.pos.x <= a.x - a.ob.r - 0.4 + 1e-6, 'stopped at the tomb: ' + (a.x - player.pos.x).toFixed(2));
+  });
+  test('scene props: a tomb knocked over crushes the monster behind it (terrain kill, crush hit) and no longer blocks', () => {
+    fresh(); EG.enterScene(YARD); const a = mine('tomb')[0], e = dummy('spider', a.x + 0.9, a.z, 40), t0 = terrainKills, hits = [], f = (h) => hits.push(h.kind); EG.on('hit', f);
+    damageProps(V(a.x - 1, a.z), 1.5, 99, 'boom'); eq(a.state, 'falling', 'falls'); step(60); EG.off('hit', f); eq(a.state, 'down', 'down'); eq(a.ob.r, 0, 'open'); ok(!e.alive, 'crushed'); ok(hits.includes('crush'), 'crush hit event'); eq(terrainKills, t0 + 1, 'terrain kill');
+  });
+  test('scene props: a tree catches fire from a fireball and from burning ground, burns out, falls; the field\'s trees keep their colour', () => {
+    fresh(); const col = props.filter((p) => p.kind === 'tree').map((p) => p.mat.color.getHex()).join(); EG.enterScene(YARD); const t = mine('tree')[0]; player.pos.set(t.x, 0, t.z + 6);
+    dummy('spider', t.x, t.z + 1.4); spawnFireball(V(t.x, t.z + 4).setY(1), V(0, -1)); step(40); eq(t.state, 'burning', 'lit by a fireball'); step(400); eq(t.state, 'down', 'burnt down'); eq(t.ob.r, 0, 'open'); ok(t.mat.color.getHex() !== 0x2a211b, 'charred');
+    eq(props.filter((p) => p.off && p.kind === 'tree').map((p) => p.mat.color.getHex()).join(), col, 'field trees untouched'); EG.leaveScene(); EG.enterScene(YARD); const u = mine('tree')[0]; eq(u.state, 'up', 'a new tree'); setT(cellOf(u.x, u.z), TER.FIRE, 4); step(3); eq(u.state, 'burning', 'lit by the ground');
+  });
+  test('scene props: a sarcophagus lets two monsters out, a fence segment breaks and opens the way', () => {
+    fresh(); for (const p of props) if (p.kind === 'sarc') breakProp(p, V(0, 0)); step(90); for (const e of enemies.splice(0)) scene.remove(e.g);   // every field one lies open: the scene's copy must still be shut
+    EG.enterScene(YARD); const c = mine('sarc')[0], f = mine('fence')[1]; near(c.lid.position.y, c.lid0.y, 1e-9, 'shut'); near(c.lid.position.x, c.lid0.x, 1e-9, 'lid in place'); damageProps(V(c.x, c.z + 0.5), 0.5, 99, 'fire'); eq(c.state, 'broken', 'opened'); eq(enemies.length, 2, 'two monsters');
+    damageProps(V(f.x, f.z + 0.5), 0.1, 99, 'fire'); eq(f.state, 'broken', 'fence broken'); eq(f.ob.r, 0, 'open'); const m = new THREE.Matrix4(), s = new THREE.Vector3(); fencePosts.getMatrixAt(f.idx, m); m.decompose(V(0, 0), new THREE.Quaternion(), s); ok(s.y < 0.01, 'no longer drawn'); eq(mine('fence').filter((p) => p.state === 'up').length, 2, 'its neighbours stand');
+  });
+  test('scene props: leaving takes them away and the field is as it was (fallen stays fallen, burnt stays burnt, broken fence stays broken); entering again gives new ones', () => {
+    fresh(); const T = props.filter((p) => p.kind === 'tomb'), R = props.filter((p) => p.kind === 'tree'), F = props.filter((p) => p.kind === 'fence'); breakProp(T[0], V(0, 0)); breakProp(F[5], V(0, 0)); igniteTree(R[0]); step(460); eq([T[0].state, R[0].state, F[5].state].join(), 'down,down,broken', 'set up'); igniteTree(R[1]); step(5);
+    const before = field(), look = poses(props), fh = fenceHash(); EG.enterScene(YARD); ok(fenceHash() !== fh, 'fence meshes in use'); const old = mine(); for (const p of old) p.kind === 'tree' ? igniteTree(p) : breakProp(p, V(0, 0)); step(60);
+    EG.leaveScene(); clean('left'); eq(field(), before, 'field state'); eq(poses(props), look, 'poses and colours'); eq(fenceHash(), fh, 'fence meshes as before'); ok(!fencePosts.frustumCulled && !fenceRails.frustumCulled, 'the field\'s fence is still never culled'); ok(old.every((p) => p.off && (!p.g || !scene.children.includes(p.g))), 'old ones out of the scene');
+    EG.enterScene(YARD); ok(mine().length === 6 && mine().every((p) => p.state === 'up' && p.hp === p.hp0 && !old.includes(p)), 'a new set, all standing');
+    EG.enterScene(Object.assign({}, YARD, { props: [{ kind: 'tomb', x: 0, z: 0 }] })); eq(mine().map((p) => p.kind).join(), 'tomb', 'scene to scene: only the new one'); ok(!fencePosts.visible, 'no fence left over'); EG.leaveScene(); clean('second scene'); eq(fenceHash(), fh, 'fence meshes again');
+  });
+  test('scene props: death and restart, free play, a new story, a continued story and the title leave none behind', () => {
+    for (const [n, go] of [['restart after dying', () => { player.hp = 1; hurtPlayer(50, 'test'); ok(!player.alive, 'dead'); restart(); }], ['free play', () => startFree()], ['new story', () => startStory(0)], ['continued story', () => startStory(2, true)], ['title', () => goTitle()]]) {
+      fresh(); const fh = fenceHash(); EG.enterScene(YARD); breakProp(mine('tomb')[0], V(0, 0)); igniteTree(mine('tree')[0]); step(5); player.maxhp = 100; go(); eq(EG.scene(), null, n + ': left'); clean(n); eq(fenceHash(), fh, n + ': fence'); ok(props.every((p) => p.state === 'up'), n + ': field standing'); }
+    fresh();
+  });
+  test('scene props: bad entries are warned about and skipped, the good ones stay, nothing throws', () => {
+    fresh(); const at = (o) => Object.assign({ kind: 'tomb', x: 3, z: 3 }, o), S0 = Object.assign({}, YARD, { paint: [{ t: 'OBSID', x: -5, z: 5, r: 1.2 }] });
+    const bad = [[null, /kind must be/], [7, /kind must be/], [at({ kind: 'lamp' }), /kind must be/], [at({ kind: 'toString' }), /kind must be/], [at({ kind: ['tomb'] }), /kind must be/], [at({ x: 'a' }), /needs x and z/], [{ kind: 'tree' }, /needs x and z/], [at({ x: NaN }), /needs x and z/], [{ kind: 'tree', at: [3, 4] }, /needs x and z/],
+      [at({ x: 13 }), /outside the scene/], [at({ x: 500 }), /outside the scene/], [at({ x: -5, z: 5 }), /on a solid cell/], [at({ x: 0.3, z: 8 }), /on the spawn point/]];
+    for (const [o, re] of bad) { const W = warns(); const r = EG.enterScene(Object.assign({}, S0, { props: [o, at({})] })); W.done(); ok(r, 'still entered: ' + JSON.stringify(o)); ok(W.w.some((m) => /props\[0\]/.test(m) && re.test(m) && /skipped/.test(m)), JSON.stringify(o) + ' -> ' + W.w.join(' | ')); eq(mine().length, 1, 'only the good one'); }
+    const W = warns(); EG.enterScene(Object.assign({}, S0, { props: 'tomb' })); eq(mine().length, 0, 'not a list'); EG.enterScene(Object.assign({}, S0, { props: [at({ rot: 'east', angle: 3 })] })); eq(mine().length, 1, 'placed with the default direction'); W.done();
+    ok(/must be a list/.test(W.w[0]) && W.w.some((m) => /unknown key angle/.test(m)) && W.w.some((m) => /rot must be a number/.test(m)), W.w.join(' | '));
+    const many = Array.from({ length: 300 }, (_, k) => [-9 + (k % 19), -5 + (k % 11)]), W2 = warns(); EG.enterScene(Object.assign({}, YARD, { props: [{ kind: 'tomb', at: many }] })); W2.done(); eq(mine().length, 96, 'at most 96'); eq(W2.w.length, 1, 'one line for the rest'); ok(/more than 96/.test(W2.w[0]), W2.w[0]); EG.leaveScene(); clean('after bad data');
+  });
+  test('scene props: placing them draws no random number, and the same seed gives the same fight twice', () => {
+    const run = () => { fresh(); EG.seed(11); EG.enterScene(YARD); const l = mine(), p0 = poses(l); for (const p of l) if (p.kind === 'tree') igniteTree(p); player.pos.set(l[2].x, 0, l[2].z + 3); breakProp(l[2], V(0, 0)); step(500); const r = p0 + poses(l) + hashT() + enemies.map((e) => e.pos.x.toFixed(6) + ',' + e.pos.z.toFixed(6)).join() + Math.random(); EG.seed(null); return r; };
+    eq(run(), run(), 'two runs');
+    const draws = (s) => { fresh(); const r0 = Math.random; let n = 0; Math.random = () => { n++; return 0.5; }; try { EG.enterScene(s); } finally { Math.random = r0; } EG.leaveScene(); return n; };
+    eq(draws(YARD), draws(Object.assign({}, YARD, { props: [] })), 'random numbers drawn while entering');
+  });
+  test('scene props: five times in and out keep scene objects, GPU geometries, textures and shader programs flat; the trees\' own materials are released', () => {
+    fresh(); EG.reduceFlashing(true); const snap = () => { renderer.render(scene, camera); const i = renderer.info; return { kids: scene.children.length, props: props.length, obs: obstacles.length, geo: i.memory.geometries, tex: i.memory.textures, prog: i.programs.length, quads: window.EGSprites && EGSprites.pool ? EGSprites.pool.length + EGSprites.propRecs.length : 0 }; };
+    const inout = () => { EG.enterScene(YARD); const t = mine('tree')[0]; let freed = 0; t.mat.addEventListener('dispose', () => freed++); step(2); renderer.render(scene, camera); EG.leaveScene(); step(2); return freed; };
+    inout(); const first = JSON.stringify(snap()); for (let k = 0; k < 5; k++) { eq(inout(), 1, 'tree material released'); eq(JSON.stringify(snap()), first, 'round ' + (k + 1)); }
+  });
+  test('a boss shock wave inside a scene knocks over the scene\'s tombs, not the hidden ones of the field', () => {
+    fresh(); const T = props.find((p) => p.kind === 'tomb'); EG.enterScene({ shape: 'circle', r: 12, center: [T.x > 30 ? 30 : T.x, T.z > 30 ? 30 : T.z], spawn: [0, 8], props: [{ kind: 'tomb', x: -3, z: 0 }] }); const a = mine()[0], n = props.filter((p) => p.off && p.state === 'up').length;
+    shocks.push({ x: T.x + 3, z: T.z, t: 0, mesh: new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()), hit: true }); step(100); eq(a.state !== 'up', true, 'control: the scene\'s tomb fell'); eq(props.filter((p) => p.off && p.state === 'up').length, n, 'hidden props untouched');
+  });
   // ---------------------------------------------------------------- optional modules
   test('pixel tiles: outside cells get the flat dark tile, prop and tower sprites hide, decorations and tower halos go dark', () => {
     fresh(); TOWERS[2].lit = true; step(3); const G = EGSprites.ground, i = cellOf(15.5, 0.5);
@@ -154,6 +230,24 @@ window.__runScene = async (mode) => {
   test('spellkit: the field\'s pending returns (charged water) wait outside the room and come back with the field', () => {
     fresh(); const i = cellOf(30.5, 30.5); TT[i] = TER.BLOOD; TM[i] = 5; applyEl(i, 'volt'); eq(TT[i], TER.SHOCK, 'charged'); const n = EGSpellkit.state.back; ok(n > 0, 'a pending return: ' + n);
     EG.enterScene(ROOM); eq(EGSpellkit.state.back, 0, 'none inside'); step(30); EG.leaveScene(); eq(EGSpellkit.state.back, n, 'back again'); eq(TT[i], TER.SHOCK, 'cell as it was');
+  }, ['spellkit']);
+
+  test('pixel sprites: every scene prop gets its own sprite, follows its state, and the sprites go when the scene does', () => {
+    fresh(); const S = EGSprites, n0 = S.propRecs.length; EG.enterScene(YARD); step(2); eq(S.propRecs.length, n0 + 3, 'tomb, tree, sarcophagus (the fence keeps its 3D meshes, as on the field)'); const [a, b, c] = mine();
+    for (const p of [a, b, c]) { const d = S.debug(p); ok(d && d.visible, p.kind + ' sprite shown'); ok(!p.g.visible, p.kind + ' 3D model hidden'); eq(d.anim, 'up', p.kind + ' state'); ok(scene.children.includes(d.mesh), 'in the scene'); near(d.x, p.x, 0.1, p.kind + ' x'); near(d.z, p.z, 0.1, p.kind + ' z'); }
+    const mesh = S.debug(a).mesh; igniteTree(b); damageProps(V(a.x - 1, a.z), 1.5, 99, 'boom'); step(60); eq(S.debug(a).anim + ',' + S.debug(b).anim, 'fallen,burning', 'states followed');
+    EG.leaveScene(); step(2); eq(S.propRecs.length, n0, 'records gone'); eq(S.debug(a), null, 'no record'); ok(!scene.children.includes(mesh), 'sprite out of the scene'); ok(S.propRecs.some((R) => R.m.visible), 'field sprites back');
+  }, ['look']);
+  test('spellkit: a scene\'s fences carry current along touching segments, hurt a monster, stop at a gap and at a broken one; the field\'s fences are out of it', () => {
+    fresh(); const K = EGSpellkit, R = Object.assign({}, YARD, { props: [{ kind: 'fence', rot: 0, at: [[-4, -6], [-2, -6], [0, -6], [2, -6], [6, -6]] }] }); EG.enterScene(R); const F = mine('fence');
+    eq(EG.terrain.fence(F[0].x, F[0].z, 0.3), 4, 'four touching segments, not the one 4 m away'); ok(K.fenceT[3] > 0 && !(K.fenceT[4] > 0), 'stops at the gap'); const e = dummy('lizard', F[1].x, F[1].z + 1.4, 1e5), hp = e.hp; step(40); ok(e.hp < hp, 'hurt by the fence');
+    EG.clearEffects(); breakProp(F[2], V(0, 0)); eq(EG.terrain.fence(F[0].x, F[0].z, 0.3), 2, 'stops at the broken one'); EG.glow(F[1], { secs: 2 }); step(1); const gl = scene.children.find((o) => o.userData.egSpellkit === 'fence'); ok(gl && gl.visible, 'glow');
+    EG.leaveScene(); step(1); ok(!K.fenceT.some((v) => v > 0) && !gl.visible, 'no current or glow left on the field'); const f = props.filter((p) => p.kind === 'fence'); eq(EG.terrain.fence(f[20].x, f[20].z, 0.3), 7, 'field fences conduct as before');
+    EG.enterScene(ROOM); eq(EG.terrain.fence(f[20].x, f[20].z, 0.3), 0, 'hidden fences do not conduct');
+  }, ['spellkit']);
+  test('spellkit: a scene\'s tree is lit by a strike, a scene prop can glow, and the glow goes with the scene', () => {
+    fresh(); const K = EGSpellkit; EG.enterScene(YARD); const [a, b] = mine(); eq(EG.propsNear(a.x, a.z, 1).join() === '' ? 0 : EG.propsNear(a.x, a.z, 1).length, 1, 'EG.propsNear finds it'); ok(EG.glow(a, { secs: 5 }), 'glow'); eq(K.glows.size, 1, 'one glow'); EG.terrain.strike(b.x, b.z, 1); eq(b.state, 'burning', 'strike lights the tree'); const n = scene.children.filter((o) => o.userData.egSpellkit === 'glow').length; eq(n, 1, 'glow mesh');
+    EG.leaveScene(); eq(K.glows.size, 0, 'no glow left'); eq(scene.children.filter((o) => o.userData.egSpellkit === 'glow').length, 0, 'mesh gone');
   }, ['spellkit']);
 
   for (const [name, fn] of tests) {

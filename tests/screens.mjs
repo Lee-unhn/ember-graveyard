@@ -233,6 +233,28 @@ for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (con
     R.ok(page.errors.length === 0, `${vp}: ${mode}: console errors 0`, page.errors.slice(0, 3).join(' | '));
   } finally { await page.close(); }
 }
+// a scene's own props (EG.enterScene, props): the same room without and with them, two shots; the picture must change where each prop stands
+// (measured half-way up it) and not on the empty floor. 3D models on the demo page, sprites (the fence stays 3D) on the look page. Also looked at by eye.
+for (const [vp, w, h] of [['desktop', 1280, 720], ['phone', 375, 667]]) for (const [mode, init, ready] of [['scene-props', SCENES_INIT, 'true'], ['scene-props-look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && EGLook.state.decorReady']]) {
+  if (remote || fieldsOnly) break;
+  const page = await openPage(url, { width: w, height: h, mobile: vp === 'phone', init });
+  try {
+    R.ok(await page.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 60000), `${vp}: ${mode}: page ready`);
+    await page.evaluate(`try{localStorage.clear()}catch(e){};startFree();player.maxhp=player.hp=1e9;waveTimer=1e9;
+      window.__room=(p)=>{EG.enterScene({name:'yard',shape:'circle',r:9,floor:'SOIL',spawn:[0,3],props:p});for(const n of document.querySelectorAll('#toast,#note'))n.style.visibility='hidden';window.__fr=0};
+      window.__yard=[{kind:'tomb',x:-2.6,z:-1.5,rot:0},{kind:'tomb',x:3,z:3.5,rot:40},{kind:'tree',x:2.2,z:-1},{kind:'sarc',x:0.2,z:-3,rot:90},{kind:'fence',rot:0,at:[[-3.95,-5.5],[-1.975,-5.5],[0,-5.5],[1.975,-5.5],[3.95,-5.5]]}];
+      window.__fr=0;(function f(){__fr++;requestAnimationFrame(f)})();__room([])`);
+    const shot = async () => { await page.waitFor(`__fr > 40`, 20000); return Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'); };
+    const a = pngRGBA(await shot()); await page.evaluate(`__room(__yard)`); const png = await shot(), b = pngRGBA(png), f = join(OUT, `${vp}-${mode}.png`); writeFileSync(f, png); files.push(f);
+    const pts = await page.evaluate(`(() => { const v = new THREE.Vector3(), px = (x, y, z) => { v.set(x, y, z).project(camera); const X = Math.round((v.x + 1) / 2 * innerWidth), Y = Math.round((1 - v.y) / 2 * innerHeight), el = Math.abs(v.x) < .95 && Math.abs(v.y) < .95 && document.elementFromPoint(X, Y); return el && el.tagName === 'CANVAS' ? [X, Y] : null; };
+      return { props: props.filter((p) => !p.off).map((p) => [p.kind, px(p.x, p.kind === 'fence' ? 1.3 : p.kind === 'sarc' ? .5 : .7, p.z)]).filter((q) => q[1]), floor: [[1.2, 1], [-1.6, 1.4], [-1.5, 5]].map(([x, z]) => px(x, 0, z)).filter(Boolean) }; })()`);
+    const diff = ([x, y]) => { let s = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const p = a.px(x + dx, y + dy), q = b.px(x + dx, y + dy); s += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); } return s / 147; };
+    const D = pts.props.map(([k, p]) => [k, diff(p)]), F = pts.floor.map(diff), kinds = new Set(D.map((d) => d[0])), floor = Math.max(...F), bad = [];
+    if (!F.length) bad.push('no floor sample'); if (kinds.size < 4) bad.push('kinds on screen: ' + [...kinds].join()); for (const [k, d] of D) if (!(d > 3 && d > floor * 1.5)) bad.push(`${k} not visible (change ${d.toFixed(1)}, floor ${floor.toFixed(1)})`);
+    R.ok(bad.length === 0, `${vp}: ${mode}: tomb, tree, sarcophagus and fence are drawn (change ${D.map((d) => d[0] + ' ' + d[1].toFixed(0)).join(', ')}; empty floor ${F.map((x) => x.toFixed(1)).join('/')})`, bad.join('; '));
+    R.ok(page.errors.length === 0, `${vp}: ${mode}: console errors 0`, page.errors.slice(0, 3).join(' | '));
+  } finally { await page.close(); }
+}
 // engine fields (DEVLOG timeline #55) on the page with every new field set: ground tiles over 2 x 2 cells with dithered edges between
 // terrain types; fireballs flying left (mirrored) and right; a trembling monster; charged water fading in while flashing is reduced; the
 // death and custom flipbooks; then the night look with bands. Each shot is also looked at by eye (.screens/desktop-fields-*.png).

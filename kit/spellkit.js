@@ -132,11 +132,13 @@
   EG.on('sceneLeave', () => { back.clear(); if (backAway) for (const [k, v] of backAway) back.set(k, v); backAway = null; state.back = back.size; });
 
   // ---------------------------------------------------------------- fences that carry current
-  const fenceT = new Float32Array(FENCE_N), fences = props.filter((p) => p.kind === 'fence'), SEG = 2 * Math.PI * 44 / FENCE_N;
+  const fenceT = new Float32Array(FENCE_N), SEG = 2 * Math.PI * 44 / FENCE_N;
+  let fences = props.filter((p) => p.kind === 'fence' && !p.off);   // in a scene: its own fences (idx = place in this list)
+  for (const n of ['sceneEnter', 'sceneLeave']) EG.on(n, () => { fences = props.filter((p) => p.kind === 'fence' && !p.off); });
   function chargeFence(x, z, r) {
-    if (Math.hypot(x, z) + r < 43) return 0; let n = 0; const reach = Math.round(CFG.volt.fenceRange / SEG);
+    if (!egSc && Math.hypot(x, z) + r < 43) return 0; let n = 0; const N = fences.length, reach = Math.round(CFG.volt.fenceRange / SEG);
     for (const p of fences) { if (p.state !== 'up' || Math.hypot(p.x - x, p.z - z) > r + 0.5) continue;
-      for (const s of [1, -1]) for (let k = s > 0 ? 0 : 1; k <= reach; k++) { const q = fences[((p.idx + s * k) % FENCE_N + FENCE_N) % FENCE_N]; if (q.state !== 'up') break; if (!(fenceT[q.idx] > 0)) n++; fenceT[q.idx] = Math.max(fenceT[q.idx], CFG.volt.fence); } }
+      for (const s of [1, -1]) for (let k = s > 0 ? 0 : 1, l = p; k <= reach; k++) { const q = fences[((p.idx + s * k) % N + N) % N]; if (Math.hypot(q.x - l.x, q.z - l.z) > SEG * 1.3) break; l = q; if (q.state !== 'up') break; if (!(fenceT[q.idx] > 0)) n++; fenceT[q.idx] = Math.max(fenceT[q.idx], CFG.volt.fence); } }
     if (n) glowFence(); return n; }
   function tickFence(dt) {
     let any = 0;

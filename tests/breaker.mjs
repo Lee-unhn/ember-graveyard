@@ -70,6 +70,8 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // a boss shock wave leaves the props a scene put away alone (DEVLOG #168); without a scene no prop is ever off
+  ["for(const p of props)if(p.state==='up'&&!p.off&&(p.kind==='tomb'", "for(const p of props)if(p.state==='up'&&(p.kind==='tomb'"],
   // engine fields asked for by a downstream content pack (DEVLOG timeline #55): each line is a main line with one call into the /*H*/ helpers at the end of kit/core.js
   // swapped in; with none of the new fields set the helpers give back what main had (no extra death tip, no listener, gain-1 sound routes, the game's own random numbers,
   // a ground-glow factor of exactly 1)

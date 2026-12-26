@@ -9,7 +9,7 @@
 // the module when no new parameter is set, and tests/spellkit.spec.js on a page with the test CONTENT.spellkit.
 // Then the scene switch (EG.enterScene, tests/scene.spec.js) on the demo page, the look page with the test atlases and the spellkit page.
 // Then the engine fields of DEVLOG #55 (tests/fields.spec.js) on the demo page and on a page with every new field set.
-//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only] [--fields-only]
+//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only [--scene-mode=demo|look|spellkit]] [--fields-only]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit, fieldsInit } from './lib/browser.mjs';
@@ -17,6 +17,7 @@ import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit, fi
 
 const live = (process.argv.find((a) => a.startsWith('--url=')) || '').slice(6);
 const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only'), sceneOnly = process.argv.includes('--scene-only'), fieldsOnly = process.argv.includes('--fields-only');
+const sceneMode = (process.argv.find((a) => a.startsWith('--scene-mode=')) || '').slice(13);   // with --scene-only: just that scene page (tests/scene-mutations.mjs)
 const rep = reporter('unit');
 const srv = live ? null : await serve();
 const url = live || `http://127.0.0.1:${srv.address().port}/index.html`;
@@ -208,15 +209,15 @@ const SCENES_INIT = 'window.CONTENT = window.CONTENT || {}; window.CONTENT.scene
 // ---------------------------------------------------------------- scene switch (EG.enterScene): demo page, look page with the test atlases, spellkit page
 if (!live && !spritesOnly && !lookOnly && !kitOnly && !fieldsOnly || sceneOnly) {
   // 1. the demo page (no CONTENT.scenes): kit/scene.js is never requested, there is no EG.enterScene, and the arena edge is the field's
-  const p = await openPage(url);
+  if (!sceneMode) { const p = await openPage(url);
   try {
     await p.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed)`, 60000);
     const inert = await p.evaluate(`({ asked: [...document.scripts].some((s) => /scene\.js/.test(s.src)) || performance.getEntriesByType('resource').some((r) => /scene\.js/.test(r.name)), api: typeof EG.enterScene, sc: egSc, edge: (() => { const q = { x: 50, z: 0 }; pushOut(q, 0.4); return q.x; })() })`);
     rep.ok(!inert.asked && inert.api === 'undefined' && inert.sc === null && Math.abs(inert.edge - 42.5) < 1e-9, 'scene: the demo page (no CONTENT.scenes) never loads kit/scene.js, has no EG.enterScene and keeps the 42.5 m arena edge', inert);
     rep.ok(p.errors.length === 0, 'scene: no page errors on the demo page', p.errors.slice(0, 3));
-  } catch (e) { rep.ok(false, 'scene inert check crashed', e.message); } finally { await p.close(); }
+  } catch (e) { rep.ok(false, 'scene inert check crashed', e.message); } finally { await p.close(); } }
   // 2. pages that ask for the module: alone, with the night look and test atlases, with the spellkit fixture
-  for (const [mode, init, ready, min] of [['demo', SCENES_INIT, 'true', 17], ['look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady', 18], ['spellkit', SCENES_INIT + spellkitInit(), 'window.EGSpellkit && EGSpellkit.state.on', 18]]) {
+  for (const [mode, init, ready, min] of [['demo', SCENES_INIT, 'true', 29], ['look', SCENES_INIT + lookInit({}, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.decorReady', 31], ['spellkit', SCENES_INIT + spellkitInit(), 'window.EGSpellkit && EGSpellkit.state.on', 32]].filter(([m]) => !sceneMode || m === sceneMode)) {
     const q = await openPage(url, { init });
     try {
       rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && typeof EG.enterScene === 'function' && ${ready}`, 30000), `scene(${mode}): page booted and kit/scene.js is on`);

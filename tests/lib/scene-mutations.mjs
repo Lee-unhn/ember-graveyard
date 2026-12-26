@@ -27,6 +27,30 @@ export const SCENE_MUTATIONS = [
   ['function clearWorld(){if(egSc)egSceneLeave(true);', 'function clearWorld(){', 'demo'],                                             // dying in a room keeps the room
   ['function updateProps(dt){for(const p of props){if(p.off)continue;', 'function updateProps(dt){for(const p of props){', 'demo'],   // a tree burns down while away
   ["if(p.state!=='up'||p.off)continue;", "if(p.state!=='up')continue;", 'demo'],                                                       // a hidden tomb breaks
+  // the scene's own props
+  ['obstacles.push(ob);own.push(addProp(N))', 'own.push(addProp(N))', 'demo'],                                                         // scene props do not block
+  ['x=cx+egNum(p[0],NaN),z=cz+egNum(p[1],NaN)', 'x=egNum(p[0],NaN),z=egNum(p[1],NaN)', 'demo'],                                      // the scene's centre is ignored
+  ['rot!==null?rot*Math.PI/180:', '', 'demo'],                                                                                          // rot is ignored
+  ['g.visible=true;scene.add(g);', 'scene.add(g);', 'demo'],                                                                            // a copy of a hidden prop stays hidden
+  ["if(own.some(p=>p.kind==='fence'))for(", "if(own.some(p=>p.kind==='fence'))fencePosts.frustumCulled=true;for(", 'demo'],                           // after a room with fences the field's own vanish when the arena's middle is off screen
+  ['N.mat=T.mat.clone();', 'N.mat=T.mat;', 'demo'],                                                                                      // a scene tree chars a tree of the field
+  ['N.lid.position.copy(T.lid0);', '', 'demo'],                                                                                          // the copy of an opened sarcophagus is open
+  ['egScProp(egScPropDrop,S.own);', '', 'demo'],                                                                                                  // scene props stay after leaving
+  ['if(p.g)scene.remove(p.g);if(p.mat)', 'if(p.mat)', 'demo'],                                                                          // their meshes stay in the three.js scene
+  ['if(p.mat)p.mat.dispose();', '', 'demo'],                                                                                             // tree materials are never released
+  ["setFence(p.idx,p.state==='up');", 'setFence(p.idx,true);', 'demo'],                                                                 // a broken fence of the field stands again
+  ["const bad=!R?'kind must be tomb, tree, sarc or fence':", 'const bad=', 'demo'],                                                   // an unknown kind throws
+  ["i<0||IN[i]<0?'outside the scene':", '', 'demo'],                                                                                     // props outside the room
+  ["TP[IN[i]].solid?'on a solid cell':", '', 'demo'],                                                                                    // props inside a wall
+  ["Math.hypot(x-sp.x,z-sp.z)<R+.4?'on the spawn point':", '', 'demo'],                                                                // the mage starts inside a tomb
+  ['if(++seen>EG_SC_MAX)', 'if(0)', 'demo'],                                                                                             // no upper limit
+  ['egVis(f,true)(a)', 'f(a)', 'demo'],                                                                                                  // three.js ids are drawn from the seeded sequence
+  ['h=h2(X+31,Z-17)', 'h=Math.random()', 'demo'],                                                                                        // placing props draws random numbers
+  ["if(p.state==='up'&&!p.off&&(p.kind==='tomb'", "if(p.state==='up'&&(p.kind==='tomb'", 'demo'],                                      // a boss shock wave breaks hidden props
+  ["EG.on('sceneEnter', sceneProps); EG.on('sceneLeave', sceneProps);", '', 'look'],                                                     // scene props have no sprites
+  ['free(R.m); propRecs.splice(i, 1);', 'propRecs.splice(i, 1);', 'look'],                                                              // their sprites stay in the scene
+  ["for (const n of ['sceneEnter', 'sceneLeave']) EG.on(n, () => { fences = props.filter((p) => p.kind === 'fence' && !p.off); });", '', 'spellkit'],   // scene fences do not conduct
+  ['if (Math.hypot(q.x - l.x, q.z - l.z) > SEG * 1.3) break; l = q;', '', 'spellkit'],                                                 // current jumps a gap
   // towers and story
   ['if(T.off){T.light.intensity=0;continue}', '', 'demo'],                                                                              // lit towers shine into the room
   ['&&player.alive&&!egSc){if(story.phase===', '&&player.alive){if(story.phase===', 'demo'],                                           // a tower ignites from inside a room
@@ -37,4 +61,5 @@ export const SCENE_MUTATIONS = [
   ['const show = !!I.m && up(I.owner) && !egSc;', 'const show = !!I.m && up(I.owner);', 'look'],                                       // decorations stay in the room
   ['else if (o.off) k = 0;', '', 'look'],                                                                                               // tower halos glow in the room
   ["EG.on('sceneEnter', () => { if (!backAway) backAway = new Map(back); back.clear(); state.back = 0; });", '', 'spellkit'],          // field returns leak into the room
+  ['fencePosts.visible=fenceRails.visible=true;', '', 'demo'],                                                                            // fences of a scene are not drawn
 ];

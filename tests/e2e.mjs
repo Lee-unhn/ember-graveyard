@@ -487,6 +487,21 @@ async function sceneFlow() {
     rep.ok(Math.abs(back.x - 5) < 1e-9 && Math.abs(back.z - 5) < 1e-9 && back.props > 20 && back.ev === 'in:e2e,out:e2e', 'scene: leaving puts the mage where it entered and the props back', back);
     await p.keyDown('KeyD'); await p.waitFor(`player.pos.x > 12`, 6000); await p.keyUp('KeyD');
     rep.ok(await p.evaluate(`player.pos.x > 12`), 'scene: back on the field the mage walks past the old room edge');
+    // the scene's own props: setup enters a room with a tomb to the east and a tree to the north; walking and the fireball are real input
+    const n0 = await p.evaluate(`props.length`);
+    rep.ok(await p.evaluate(`EG.enterScene({ name: 'yard', shape: 'circle', r: 9, floor: 'SOIL', spawn: [0, 3], props: [{ kind: 'tomb', x: 4, z: 3, rot: 90 }, { kind: 'tree', x: 0, z: -3 }, { kind: 'fence', rot: 0, at: [[-2, -7], [0, -7], [2, -7]] }] }) && props.filter((q) => !q.off).length === 5`), 'scene props: a room with a tomb, a tree and three fence segments');
+    await p.keyDown('KeyD'); await p.waitFor(`player.pos.x > 2.4`, 5000); await sleep(700); await p.keyUp('KeyD');
+    const stop = await p.evaluate(`({ x: player.pos.x, r: props.find((q) => !q.off && q.kind === 'tomb').ob.r })`);
+    rep.ok(stop.x > 2.4 && stop.x <= 4 - stop.r - 0.4 + 1e-6, 'scene props: holding D, the tomb stops the mage', stop);
+    await p.keyDown('KeyA'); await p.waitFor(`player.pos.x < 0.3`, 6000); await p.keyUp('KeyA');
+    const at = await p.evaluate(`(() => { const v = new THREE.Vector3(0, 0, -3).project(camera); return [Math.round((v.x + 1) / 2 * innerWidth), Math.round((1 - v.y) / 2 * innerHeight)]; })()`);
+    await p.evaluate(`spawnEnemy('spider', 0, -1.6, 1); { const e = enemies[enemies.length - 1]; e.T = Object.assign({}, e.T, { speed: 0, dmg: 0 }); e.pos.set(0, e.pos.y, -1.6); }`);   // setup: a monster in front of the tree (a fireball goes off on monsters)
+    await p.waitFor('!(cds.fire > 0)', 5000); await p.mouse('mouseMoved', at[0], at[1]); await p.mouse('mousePressed', at[0], at[1]);
+    const lit = await p.waitFor(`props.find((q) => !q.off && q.kind === 'tree').state !== 'up'`, 8000); await p.mouse('mouseReleased', at[0], at[1]);
+    rep.ok(lit, 'scene props: a fireball clicked at the monster in front of the tree sets the tree on fire');
+    rep.ok(await p.waitFor(`props.find((q) => !q.off && q.kind === 'tree').state === 'down'`, 25000), 'scene props: the tree burns out and falls');
+    const left = await p.evaluate(`(() => { EG.leaveScene(); return { n: props.length, up: props.filter((q) => q.kind === 'tree' && q.state === 'up').length, trees: props.filter((q) => q.kind === 'tree').length, off: props.filter((q) => q.off).length }; })()`);
+    rep.ok(left.n === n0 && left.off === 0 && left.up === left.trees, 'scene props: gone after leaving, every tree of the field still stands', left);
     rep.ok(p.errors.length === 0, 'scene: no console errors', p.errors.slice(0, 3));
   } finally { await p.close(); }
 }
