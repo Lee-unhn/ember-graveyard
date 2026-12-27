@@ -235,9 +235,9 @@ function updateTerrain(dt){caAcc+=dt;if(caAcc>=.2){automata(caAcc);caAcc=0}
   for(let k=booms.length-1;k>=0;k--){booms[k].t-=dt;if(booms[k].t<=0){const b=booms[k];booms.splice(k,1);egCur=b.c;boom(b.i);egCur=null}}
   updateProps(dt);emitHot(dt);
   if(chainN&&time-chainT>1.2){$('#chainTag').hidden=true;chainN=0}}
-// 中心在實心格裡：往最近的空格走，每次最多 0.5 公尺（要大於走一格畫面的距離）
+// 中心在實心格裡：往最近的空格走，每次最多 1 公尺（要大於走一格畫面的距離）
 function solidPush(p,r){const c=TP[TT[Math.floor(p.z+GH)*GN+Math.floor(p.x+GH)]];
-  if(c&&c.solid){let m=1e9,X,Z;for(let i=0;i<GN*GN;i++)if(!TP[TT[i]].solid){const x=i%GN-GH+.5-p.x,z=(i/GN|0)-GH+.5-p.z,d=Math.hypot(x,z);if(d<m){m=d;X=x;Z=z}}if(m<1e9){m=Math.min(1,.5/m);p.x+=X*m;p.z+=Z*m}return}
+  if(c&&c.solid){let m=1e9,X,Z;for(let i=0;i<GN*GN;i++)if(!TP[TT[i]].solid){const x=i%GN-GH+.5-p.x,z=(i/GN|0)-GH+.5-p.z,d=Math.hypot(x,z);if(d<m){m=d;X=x;Z=z}}if(m<1e9){m=Math.min(1,1/m);p.x+=X*m;p.z+=Z*m}return}
   const gx0=Math.floor(p.x+GH-r),gx1=Math.floor(p.x+GH+r),gz0=Math.floor(p.z+GH-r),gz1=Math.floor(p.z+GH+r);
   for(let gz=Math.max(0,gz0);gz<=Math.min(GN-1,gz1);gz++)for(let gx=Math.max(0,gx0);gx<=Math.min(GN-1,gx1);gx++){if(!TP[TT[gz*GN+gx]].solid)continue;
     const x0=gx-GH,z0=gz-GH,qx=clamp(p.x,x0,x0+1),qz=clamp(p.z,z0,z0+1),dx=p.x-qx,dz=p.z-qz,d=Math.hypot(dx,dz);
