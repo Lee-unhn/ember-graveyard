@@ -75,6 +75,7 @@ body.touch #lab{display:none}`;
     joy.id = null; for (const n of ['up', 'down', 'left', 'right']) keys[KB[n]] = false;
     if ($('#joyBase')) $('#joyBase').style.display = $('#joyKnob').style.display = 'none';
   }
+  addEventListener('blur', joyEnd);
   // aim assist: the nearest monster in range, else straight ahead of the movement
   const V = THREE.Vector3, tmp = new V();
   function aimAssist() { requestAnimationFrame(aimAssist); aimNow(); }
@@ -116,7 +117,7 @@ body.touch #lab{display:none}`;
     // skill tiles become buttons: tap to cast, hold the fireball to keep firing
     for (const sk of document.querySelectorAll('.sk')) {
       const s = sk.dataset.s;
-      sk.addEventListener('touchstart', (e) => { e.preventDefault(); aimNow(); if (s === 'fire') lmb = true; else tryCast(s); }, { passive: false });
+      sk.addEventListener('touchstart', (e) => { e.preventDefault(); aimNow(); if (s === 'fire') lmb = true; tryCast(s); }, { passive: false });
       const up = (e) => { e.preventDefault(); if (s === 'fire') lmb = false; };
       sk.addEventListener('touchend', up, { passive: false }); sk.addEventListener('touchcancel', up, { passive: false });
     }

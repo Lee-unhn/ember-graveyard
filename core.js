@@ -303,7 +303,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ const egNoBag=()=>!!dlg&&$('#inv').hidden;
 /*H*/ // lighting.js 的 mark() 用 (m.transparent && !egShadowBody(m)) 決定半透明主體投不投影
 /*H*/ const egShadowBody=m=>!!((CONTENT.render||{}).shadowTransparentBodies)&&m.blending===THREE.NormalBlending&&m.depthWrite&&m.opacity>=.5;
-/*H*/ // 擴充腳本介面 window.EG（kit/ 之後載入的 script 用，見 CONTENT-API.md）：法術參數、事件、暫停
+/*H*/ // 擴充腳本介面 window.EG（見 CONTENT-API.md）：法術參數、事件、暫停
 /*H*/ // egCur＝正在處理的那一次施法（傷害乘 mul）；egChainTone＝地形連鎖提示音；EG_ENUM＝字串參數可用的值
 /*H*/ let egCur=null,egN=0;function egChainTone(n){const f=440*Math.pow(1.06,Math.min(n,20));tone(f,f*1.5,.14,'triangle',.12)}const EG_ENUM={pattern:['scatter','arc']};
 /*H*/ const spellP=id=>SPELLS[id],EG_EV={},EG_EVENTS='towerLit actStart bossStart bossDown cast hit kill playerDeath restart ending newGame continueGame blink dialogStart dialogEnd sceneEnter sceneLeave projSpawn projEnd enemyAttack pickup meteorSpawn meteorEnd burnSpawn burnEnd riteSpawn riteEnd'.split(' ');let egHeld=false;
@@ -313,7 +313,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ let egFlashOff=false;const egEnd=()=>story.phase==='end',egMod=e=>e.ctrlKey||e.metaKey||e.altKey,egRun=()=>{if(dlg){dlg.then=null;endDialog()}egNext=null;$('#vig').style.boxShadow='';for(const k in cds)cds[k]=0;egQ=[];hitStop=shakeAmt=player.hurtT=0;EG.clearEffects()};
 /*H*/ // egSafe：點亮塔到下一幕開打、首領倒下以後不受傷（只看 story.phase）；egPlay：正在玩
 /*H*/ const egSafe=()=>/^(dialog|outro|end)$/.test(story.phase),egPlay=()=>running&&!paused&&!menuOpen&&!egHeld&&player.alive&&!egEnd();
-/*H*/ // egNext／egThen：對白後續等 EG.pause 放開；egLava：熔岩扣血；egHold：定身的怪放回原位；egDir：施法方向（從主角中心算）；egSetOk：設定值在範圍內
+/*H*/ // egNext／egThen：對白後續等 EG.pause 放開；egLava：熔岩扣血；egHold：定身的怪放回原位；egDir：施法方向
 /*H*/ let egNext=null;const egThen=()=>{if(egNext&&running&&!paused&&!menuOpen&&!egHeld){const f=egNext;egNext=null;f()}},egHold=e=>{const a=e.sk&&e.sk.at;if(a){e.pos.x=a.x;e.pos.z=a.z}},
 /*H*/   egLava=dt=>{const k=TP[tileAt(player.pos.x,player.pos.z)].pd;if(egSafe())player.tacc=0;else if(k&&player.alive){player.tacc=(player.tacc||0)+k*dt;if(player.tacc>=4){const a=player.tacc;player.tacc=0;hurtPlayer(a,EG_TERM.lava)}}},
 /*H*/   egDir=c=>{const d=new V3(c.target.x-player.pos.x,0,c.target.z-player.pos.z);return d.lengthSq()<1?d.set(Math.sin(player.face),0,Math.cos(player.face)):d.normalize()},
@@ -351,7 +351,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   clearEffects(){egCur=null;for(const S of [ADD,SMOKE]){S.pool.push(...S.list);S.list.length=0}const k=(L,f,n)=>{for(const o of L.splice(0)){o.dead=true;f(o);if(n)egOb(n,o,'clear')}},r=(m,g)=>{scene.remove(m);(g?egFree:egFreeMat)(m)};
 /*H*/     k(projs,o=>egPE(o,0,'clear'));k(meteors,o=>{r(o.mesh);r(o.ring)},'meteor');k(rocks,o=>r(o.mesh));k(burns,o=>r(o.decal,1),'burn');k(rites,o=>{for(const b of o.bolts)b.dead=true;r(o.mesh,1)},'rite');k(shocks,o=>r(o.mesh));k(dmgs,o=>o.el.remove());timers.length=caAcc=emitHot.acc=0;ambAcc={};for(const T of TOWERS)T.acc={}}};
 /*H*/ // 換場景的共用部分（EG.enterScene 在 kit/scene.js）
-/*H*/ // 場景用同一張 88×88 地形網格：進場記下原場地並藏起擺設與塔，離場還原；進出都清怪與飛行中的招式
+/*H*/ // 場景用同一張地形網格：進場記下原場地，離場還原；進出都清怪與飛行中的招式
 /*H*/ const decoG=new THREE.Group();scene.add(decoG);   // 地上的小發光點（kit/world.js 放進來），換場景時一起藏
 /*H*/ let egSc=null;   // 進行中的場景；null＝原場地
 /*H*/ // 場地邊界：沒有場景時是半徑 42.5 的圓；場景是圓或方框，r＝角色半徑
@@ -368,7 +368,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // detonate（kit/spellkit.js 帶著飛的那顆引爆）、clear（清空特效、新的一局）；同一顆只報一次
 /*H*/ function egProj(p){egEmit('projSpawn',{proj:p,kind:p.kind,cast:p.c||null})}
 /*H*/ function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;egEmit('projEnd',{proj:p,kind:p.kind,cast:p.c||null,why:w||(hit?'hit':p.life<=0?'expire':'wall'),x:p.pos.x,z:p.pos.z})}
-/*H*/ // 星墜、燃燒地面、血環：事件 <n>Spawn、<n>End（why＝land／expire／clear），n＝meteor、burn、rite；同一個只報一次結束
+/*H*/ // 星墜、燃燒地面、血環：事件 <n>Spawn、<n>End（n＝meteor、burn、rite），各只報一次結束
 /*H*/ function egOb(n,o,w){if(w){if(o.egEnd)return;o.egEnd=1}const p=o.to||o.pos,a={[n]:o,cast:(n==='rite'?o.k:o.c)||null,x:p.x,z:p.z};if(w)a.why=w;egEmit(n+(w?'End':'Spawn'),a)}
 /*H*/ // 怪物個體的外觀 EG.enemyLook：只改畫面，判定不變
 /*H*/ function egLookE(e,o){if(!enemies.includes(e)||o!==null&&(!o||typeof o!=='object'))return!!egW('enemyLook: not a monster or not an object');
@@ -378,8 +378,8 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   egInner(e).scale.setScalar(L.scale);
 /*H*/   for(const m of e.mats){const u=m.userData;if(!u.c0)u.c0=m.color.clone();m.color.copy(u.c0).multiply(new THREE.Color(L.tint[0],L.tint[1],L.tint[2]))}return true}
 /*H*/ EG.enemyLook=egLookE;
-/*H*/ // 畫面專用的亂數（render.visualRandom 或 EG.visualRandom）：開了以後 kit/boot.js 包上的畫面函式
-/*H*/ // 改抽自己的亂數 egVR，不動遊戲用的序列；EG.seed(n) 同時重設它。沒開時照舊
+/*H*/ // 畫面專用的亂數（EG.visualRandom）：開了以後 kit/boot.js 包上的畫面函式
+/*H*/ // 改抽自己的亂數 egVR，不動遊戲用的序列；EG.seed(n) 同時重設它
 /*H*/ let egVRon=false,egVR=null;
 /*H*/ function egVis(f,force){const w=function(){if(!egVRon&&!force)return f.apply(this,arguments);const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}};return Object.assign(w,f)}
 /*H*/ // 音效分路 warn／ui／fx：各一個接到音效匯流排的增益節點，預設增益 1

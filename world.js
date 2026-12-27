@@ -43,7 +43,7 @@ for(let i=0;i<6;i++){const [x,z]=freeSpot(9,36),g=new THREE.Group(),base=new THR
   const lid=new THREE.Mesh(new THREE.BoxGeometry(1.12,.16,2.12),stoneMat);lid.position.y=.68;g.add(lid);
   const rune=new THREE.Mesh(new THREE.BoxGeometry(.5,.02,.08),new THREE.MeshBasicMaterial({color:0x6fd8ff}));rune.position.y=.77;lid.add(rune);rune.position.y=.09;
   g.position.set(x,0,z);g.rotation.y=rand(0,TAU);scene.add(g);const ob={x,z,r:.95};obstacles.push(ob);addProp({kind:'sarc',g,x,z,ob,hp0:4,lid,lid0:lid.position.clone()})}
-// 地上的小發光點放在 decoG 群組裡（kit/core.js），換場景（EG.enterScene）時一起藏起來
+// 地上的小發光點放在 decoG（kit/core.js），換場景時一起藏
 {const mush=new THREE.MeshBasicMaterial({color:0x4fd8c0});for(let i=0;i<70;i++){const [x,z]=freeSpot(3,42);const m=new THREE.Mesh(new THREE.SphereGeometry(rand(.05,.11),6,4),mush);m.position.set(x,.05,z);decoG.add(m)}}
 towerObs.forEach(o=>o.r=1.1);
 Math.random=_sysRandom;  // 擺設完成，戰鬥中的亂數恢復正常
@@ -68,7 +68,7 @@ const TP=[
   {n:'磷火墳',col:[40,60,70,220],glow:[60,170,220]},
   {n:'骨堆',col:[168,160,140,200],flam:1},
   {n:'蒸氣',col:[70,74,78,180],ed:10,em:.9},{n:'場外',col:[5,5,9,255],solid:1}];
-// 最後一種「場外」只在換場景（EG.enterScene）時出現，場地以外的格子：擋路、招式改不動、不會演變
+// 最後一種「場外」只在換場景時出現：擋路、招式改不動、不會演變
 const TT=new Uint8Array(GN*GN),TM=new Float32Array(GN*GN),THP=new Uint8Array(GN*GN);
 const cellOf=(x,z)=>{const gx=Math.floor(x+GH),gz=Math.floor(z+GH);return gx<0||gz<0||gx>=GN||gz>=GN?-1:gz*GN+gx};
 const cellCenter=i=>new V3(i%GN-GH+.5,0,Math.floor(i/GN)-GH+.5);
@@ -182,7 +182,7 @@ function onTerrainKill(e){terrainKills++;story.tk++;if(Math.random()<.6)dropLoot
   if(chainN>=2){const el=$('#chainTag');el.textContent=`地形連鎖 ×${chainN}`;el.style.color=chainN>=8?'#ff5a7a':chainN>=4?'#ffe066':'#ffb35c';el.hidden=false;
     el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');egChainTone(chainN)}else $('#chainTag').hidden=true}
 function terrainEffects(e,dt){
-  if(e.type==='lord'){const t=tileAt(e.pos.x,e.pos.z);const m=t===TER.LAVA?4:t===TER.FIRE?2:0;if(m){e.tacc=(e.tacc||0)+TP[t].ed*m*dt;if(e.tacc>=12){const a=e.tacc;e.tacc=0;dealDamage(e,a,'terrain')}}return 1}
+  if(e.type==='lord'){const t=tileAt(e.pos.x,e.pos.z);const m=t===TER.LAVA?4:t===TER.FIRE?2:0;if(m){e.tacc=(e.tacc||0)+TP[t].ed*m*dt;if(e.tacc>=12||e.tacc>=e.hp){const a=e.tacc;e.tacc=0;dealDamage(e,a,'terrain')}}return 1}
   if(e.T.float)return 1;
   const tp=TP[tileAt(e.pos.x,e.pos.z)];
   if(tp.ed){e.tacc=(e.tacc||0)+tp.ed*dt;if(e.tacc>=6||e.tacc>=e.hp){const a=e.tacc;e.tacc=0;dealDamage(e,a,'terrain')}}
@@ -234,11 +234,14 @@ function resetTerrain(){TT.set(TT0);TM.fill(0);THP.fill(0);booms.length=hot.leng
 function updateTerrain(dt){caAcc+=dt;if(caAcc>=.2){automata(caAcc);caAcc=0}
   for(let k=booms.length-1;k>=0;k--){booms[k].t-=dt;if(booms[k].t<=0){const b=booms[k];booms.splice(k,1);egCur=b.c;boom(b.i);egCur=null}}
   updateProps(dt);emitHot(dt);
-  if(chainN&&time-chainT>1.4){$('#chainTag').hidden=true;chainN=0}}
-function solidPush(p,r){const gx0=Math.floor(p.x+GH-r),gx1=Math.floor(p.x+GH+r),gz0=Math.floor(p.z+GH-r),gz1=Math.floor(p.z+GH+r);
+  if(chainN&&time-chainT>1.2){$('#chainTag').hidden=true;chainN=0}}
+// 中心在實心格裡：往最近的空格走，每次最多 0.5 公尺（要大於走一格畫面的距離）
+function solidPush(p,r){const c=TP[TT[Math.floor(p.z+GH)*GN+Math.floor(p.x+GH)]];
+  if(c&&c.solid){let m=1e9,X,Z;for(let i=0;i<GN*GN;i++)if(!TP[TT[i]].solid){const x=i%GN-GH+.5-p.x,z=(i/GN|0)-GH+.5-p.z,d=Math.hypot(x,z);if(d<m){m=d;X=x;Z=z}}if(m<1e9){m=Math.min(1,.5/m);p.x+=X*m;p.z+=Z*m}return}
+  const gx0=Math.floor(p.x+GH-r),gx1=Math.floor(p.x+GH+r),gz0=Math.floor(p.z+GH-r),gz1=Math.floor(p.z+GH+r);
   for(let gz=Math.max(0,gz0);gz<=Math.min(GN-1,gz1);gz++)for(let gx=Math.max(0,gx0);gx<=Math.min(GN-1,gx1);gx++){if(!TP[TT[gz*GN+gx]].solid)continue;
     const x0=gx-GH,z0=gz-GH,qx=clamp(p.x,x0,x0+1),qz=clamp(p.z,z0,z0+1),dx=p.x-qx,dz=p.z-qz,d=Math.hypot(dx,dz);
-    if(d<r){if(d>1e-5){p.x=qx+dx/d*r;p.z=qz+dz/d*r}else{const cxm=x0+.5,czm=z0+.5,ax=p.x-cxm,az=p.z-czm;if(Math.abs(ax)>Math.abs(az))p.x=cxm+Math.sign(ax||1)*(.5+r);else p.z=czm+Math.sign(az||1)*(.5+r)}}}}
+    if(d<r){if(d){p.x=qx+dx/d*r;p.z=qz+dz/d*r}else{p.x+=1e-6;p.z+=1e-6}}}}
 
 /* ---------- 法陣材質（三種路線各一） ---------- */
 const DEBUG_FS=`varying vec2 vUv;uniform vec3 uCol;uniform float uOp;void main(){float e=max(abs(vUv.x-.5),abs(vUv.y-.5));gl_FragColor=vec4(uCol,mix(.07,.95,step(.47,e))*uOp);}`;

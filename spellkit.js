@@ -279,12 +279,12 @@
       if (S.refl > 0) { const c0 = cellOf(ox, oz), c1 = cellOf(p.pos.x, p.pos.z);
         if (c1 >= 0 && c1 !== c0 && MIRROR(TT[c1]) && !(c0 >= 0 && MIRROR(TT[c0]))) {
           if (Math.floor(ox + GH) !== Math.floor(p.pos.x + GH)) p.vel.x *= -1; if (Math.floor(oz + GH) !== Math.floor(p.pos.z + GH)) p.vel.z *= -1;
-          p.pos.x = ox; p.pos.z = oz; S.refl--; spellEv('reflect', { spell: p.kind, x: ox, z: oz, cell: c1 }); } }
+          p.pos.x = ox; p.pos.z = oz; S.refl--; egCur = p.c; spellEv('reflect', { spell: p.kind, x: ox, z: oz, cell: c1 }); egCur = null; } }
       if (S.trail) { const l = fresh(S.seen, segCells(ox, oz, p.pos.x, p.pos.z, spellP('fire').trailWidth, [])); if (l.length) { egCur = p.c; cells(l, S.trail); egCur = null; } }
       let hit = null;
       for (const e of enemies) { if (!e.alive || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) >= e.radius + 0.45) continue;
         if (S.pierce) { if (!S.passed.has(e)) { S.passed.add(e); egCur = p.c; spellEv('pass', { spell: p.kind, x: p.pos.x, z: p.pos.z, target: e }); egCur = null; } } else { hit = e; break; } }
-      const out = Math.hypot(p.pos.x, p.pos.z) > 44;
+      const out = !egInside(p.pos.x, p.pos.z, 1.5);
       if (hit || p.life <= 0 || out) {
         if (!hit && !out && S.seed > 0) { S.seeded = true; S.wait = S.seed; p.vel.set(0, 0, 0); p.pos.y = 0.35; egCur = p.c; spellEv('seed', { spell: 'fire', x: p.pos.x, z: p.pos.z, wait: S.seed }); egCur = null; continue; }
         S.hit = hit; detonate(p, i); } }
