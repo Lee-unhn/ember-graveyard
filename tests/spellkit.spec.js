@@ -203,6 +203,12 @@ window.__runSpellkit = async () => {
     ok(!EG.status(e, 'sleep', 1) && !EG.status(null, 'root', 1), 'bad states refused');
     step(90); ok(player.hp < hp0, 'attacks again after the stun');
   });
+  test('a rooted monster is judged where it stands: no bite from beyond its reach, no shove for a neighbour it would have walked into', () => {
+    const at = (rooted) => { fresh(); player.pos.set(0, 0, 0); clean(0, 0, 10); paint(-8, -8, 8, 8, TER.SOIL); const f = dummy('spider', 3, 3); spawnEnemy('lizard', 0, 0, 1); const e = enemies[enemies.length - 1]; e.hp = e.maxhp = 1e4; e.T = Object.assign({}, e.T, { dmg: 10 }); e.aggro = true;
+      e.pos.set(e.radius + 0.96, 0, 0); e.atk = 0; if (rooted) EG.status(e, 'root', 5); const h = player.hp; logic(1 / 60); const bit = player.hp < h - 5;
+      f.T = Object.assign({}, f.T, { speed: 0, dmg: 0 }); const m = e.radius + f.radius; e.pos.set(6, 0, 0); f.pos.set(6 - m, 0, 0); if (rooted) EG.status(e, 'root', 5); e.atk = 9; const x0 = f.pos.x; logic(1 / 60); return [bit, Math.abs(f.pos.x - x0) > 1e-6, e.pos.x]; };
+    const free = at(false), root = at(true); ok(free[0] && free[1], 'control: a free one steps in and bites, and shoves: ' + free); eq(root[0], false, 'no bite'); eq(root[1], false, 'no shove'); eq(root[2], 6, 'and it stays');
+  });
   test('ground: a floating monster takes ground terrain damage and is crushed by a falling tomb only while grounded, and stands at height 0', () => {
     fresh(); player.pos.set(0, 0, -10); clean(-12, 12, 5); paint(-15, 9, -9, 15, TER.FIRE); for (let x = -15; x <= -9; x++) for (let z = 9; z <= 15; z++) TM[cellOf(x + 0.5, z + 0.5)] = 99;
     const g = dummy('ghost', -12, 12); EG.on('hit', onHit); hits.length = 0; step(40); eq(hits.filter((h) => h.target === g).length, 0, 'floating: no fire damage');

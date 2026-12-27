@@ -335,6 +335,14 @@ window.__runFields = async (mode) => {
       block(TER.SOIL); vis(1); eq(avg(mid), a, 'glow gone: the old tile at once'); G.edges = null; block(TER.LAVA); vis(1); eq(avg(mid), a, 'hard sides: starts at the old tile too'); vis(30); eq(avg(mid), b, 'and ends at the new one'); }
     finally { G.edges = E0; G.shown.fill(-1); fresh(); }
   }, 'set');
+  test('glow fade: a cell that changes to another glowing terrain half way goes on from what it shows, over the full time', () => {
+    const G = EGSprites.ground, S = G.S, px = (i) => { const x = i % GN * S, y = (GN - 1 - Math.floor(i / GN)) * S, o = []; for (let r = 0; r < S; r++) for (let k = 0; k < S; k++) for (let a = 0; a < 3; a++) o.push(G.data[((y + r) * G.TS + x + k) * 4 + a]); return o; }, diff = (a, b) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
+    const cells = { inside: mid, border: mid + 2, neighbour: mid + 3 }, all = () => Object.fromEntries(Object.entries(cells).map(([n, i]) => [n, px(i)]));
+    try { EG.glowFade({ secs: 2, max: .5 }); fresh(); block(TER.SOIL); vis(1); block(TER.LAVA); vis(1); const lava = all(); block(TER.SOIL); vis(1); EG.reduceFlashing(true); block(TER.BLOOD); vis(1); vis(30); near(egGA[mid], .25, .01, 'a quarter in');
+      const a = all(); block(TER.LAVA); vis(1); const b = all(); vis(1); const c = all(); for (const n in cells) { ok(diff(a[n], b[n]) <= 1, n + ': nothing moves in the frame of the change: ' + diff(a[n], b[n])); ok(diff(b[n], c[n]) <= 4, n + ': no jump in the next: ' + diff(b[n], c[n])); }
+      vis(59); near(egGA[mid], .5, .01, 'half way after half the time'); vis(62); eq(egGA[mid], 1, 'done after the full time'); for (const n in cells) ok(diff(all()[n], lava[n]) === 0, n + ': ends at the new tile'); }
+    finally { EG.glowFade(true); G.shown.fill(-1); fresh(); }
+  }, 'set');
   const cellPx = (i) => Array.from(EGLook.cellTex.image.data.subarray(((GN - 1 - Math.floor(i / GN)) * GN + i % GN) * 4).slice(0, 4));
   test('glow fade: CONTENT.look\'s terrain tint and glow fade in the same way, to at most max; without EG.glowFade they change at once', () => {
     fresh(); block(TER.SOIL); vis(1); const a = cellPx(mid), b = EGLook.cellOfT[TER.FIRE]; ok(a[0] < b[0] && b[3] > 200, 'soil is tinted, fire glows');
@@ -385,7 +393,7 @@ window.__runFields = async (mode) => {
     fresh(); const up = new THREE.Vector3(0, 0, 1), n = (f) => up.clone().set(0, 0, 1).applyQuaternion(f.m.quaternion), a = EG.fx('custom:spark', { pos: [3, 2, -4], ground: true, scale: 2.5 }); vis(1);
     near(n(a).y, 1, 1e-6, 'faces straight up'); eq([a.m.position.x, +a.m.position.y.toFixed(3), a.m.position.z].join(), '3,0.06,-4', 'on the ground whatever y'); a.m.geometry.computeBoundingBox(); const bb = a.m.geometry.boundingBox; near(bb.max.x - bb.min.x, 5, 1e-6, 'size x scale metres wide');
     const o = { pos: V(1, 1), dead: false }, b = EG.fx('custom:spark', { follow: o, ground: true }); o.pos.x = 6; vis(1); ok(n(b).y > .999 && b.m.position.x === 6, 'follows its object, flat'); o.dead = true;
-    const c = EG.fx('custom:spark', { from: [0, 1, 0], to: [6, 1, 0], ground: true }), P = c.m.geometry.attributes.position, pt = [0, 1, 2, 3].map((k) => [P.getX(k), P.getY(k), P.getZ(k)]); ok(pt.every((p) => Math.abs(p[1] - .06) < 1e-6), 'stretched: all four corners on the ground'); near(Math.abs(pt[0][2] - pt[2][2]), 2, 1e-6, 'its own width across');
+    const c = EG.fx('custom:spark', { from: [0, 1, 0], to: [6, 1, 0], ground: true }), P = c.m.geometry.attributes.position, pt = [0, 1, 2, 3].map((k) => [P.getX(k), P.getY(k), P.getZ(k)]); ok(pt.every((p) => Math.abs(p[1] - .06) < 1e-6), 'stretched: all four corners on the ground'); near(pt[2][2] - pt[0][2], 2, 1e-6, 'its own width across, the top of the picture towards -z');
     const d = EG.fx('custom:spark', { pos: [3, 2, -4] }); ok(Math.abs(d.m.quaternion.dot(camera.quaternion)) > .9999 && d.m.position.y === 2, 'control: without ground it faces the camera');
   }, 'set');
   test('bands: bloom steps keep the hue: a coloured ramp has the same few levels and no band changes colour', () => {
@@ -437,11 +445,69 @@ window.__runFields = async (mode) => {
     try { fresh(); wave = 10; startStory(0); while (dlg) endDialog(); const e = still(mon('spider', 0, 0)); e.T.dmg = 6; e.pos.set(player.pos.x + .9, 0, player.pos.z); e.atk = 0; for (const o of enemies) if (o !== e) o.alive = false; const h = player.hp; logic(1 / 60); near(h - player.hp, 6, .1, 'one bite'); } finally { done(); }
   });
   test('the ending counts terrain kills over the whole run; terrainKills itself still starts over with every reset', () => {
-    try { startStory(0); while (dlg) endDialog(); const kill = (n, kind) => { for (let k = 0; k < n; k++) dealDamage(mon('spider', 5, 5), 1e6, kind); };
+    try { startStory(0); while (dlg) endDialog(); const kill = (n, kind) => { for (let k = 0; k < n; k++) dealDamage(mon('spider', 5, 5, 1), 1e6, kind); };
       const k0 = player.kills; eq(k0, 0, 'a new run'); kill(8, 'terrain'); kill(2, 'fire'); eq(terrainKills, 8, 'so far'); hurtPlayer(1e9, '測試'); restart(); eq(terrainKills, 0, 'the engine counter starts over'); kill(1, 'terrain'); kill(1, 'fire');
       showEnding(); ok(/擊倒 12 隻・地形擊殺 9（75%）/.test(Q('#endSub').textContent), Q('#endSub').textContent); startStory(0); while (dlg) endDialog(); kill(1, 'terrain'); showEnding(); ok(/擊倒 1 隻・地形擊殺 1（100%）/.test(Q('#endSub').textContent), 'a new run counts from 0: ' + Q('#endSub').textContent); }
     finally { done(); }
   });
+
+  test('the words at half health open: the same frame does not hurt any more; after them the fight goes on', () => {
+    try { const b = boss(); b.T = Object.assign({}, b.T, { dmg: 50 }); player.hp = 10; b.hp = b.maxhp * .49; b.atk = 0; b.shockT = 99; b.pos.set(player.pos.x, 0, player.pos.z - b.radius - .6); logic(1 / 60);
+      eq(dlg && dlg.id, EG_FLOW.half, 'setup: the words are open'); ok(player.alive && player.hp >= 10, 'still standing'); while (dlg) endDialog(); b.atk = 0; logic(1 / 60); ok(!player.alive, 'control: the next bite counts'); } finally { done(); }
+  });
+  test('lava while nothing hurts is not saved up for the next act', () => {
+    try { act(0); igniteTower(TOWERS[0]); player.tacc = 2; for (const e of enemies) e.alive = false; const c = cellOf(player.pos.x, player.pos.z); TT[c] = TER.LAVA; updatePlayer(1 / 60); eq(player.tacc, 0, 'nothing saved'); story.phase = 'fight'; TT[c] = TER.LAVA; updatePlayer(1 / 60); ok(player.tacc > 0 && player.tacc < 1, 'control: counts from zero in the fight'); } finally { done(); }
+  });
+  test('minions swept away when the boss falls are not terrain kills, even if terrain hurt them last; a boss wave breaks nothing any more', () => {
+    try { const b = boss(), m = mon('spider', 20, 20, 50); m.T = Object.assign({}, m.T, { speed: 0, dmg: 0 }); dealDamage(m, 1, 'terrain'); eq(m.lastKind, 'terrain', 'setup'); const tk = story.tk || 0, t0 = terrainKills, k0 = player.kills;
+      const p = props.find((q) => q.kind === 'tomb' && q.state === 'up'); p.hp = 1e3; b.shockT = 0; step(1); const s = shocks[0]; ok(!!s, 'setup: a wave'); s.t = .3; s.x = p.x - (1 + 13 * .3 / 1.5); s.z = p.z; updateShocks(1e-6); eq(p.hp, 997, 'control: the wave front hits the stone');
+      killEnemy(b); updateShocks(1e-6); eq(p.hp, 997, 'not after the fall'); eq(shocks.length, 0, 'gone'); step(100); ok(!m.alive, 'swept away'); eq(player.kills, k0 + 2, 'both counted as kills'); eq(story.tk || 0, tk, 'not as terrain kills'); eq(terrainKills, t0, 'nor in terrainKills'); } finally { done(); }
+  });
+
+  // ---------------------------------------------------------------- 18. small states that outlived their moment (DEVLOG section 11)
+  const rec1 = (id) => ({ id, n: 1, mul: 1 }), frame = () => { const r = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; try { loop(); } finally { window.requestAnimationFrame = r; } };   // one turn of the page's own loop
+  test('a spell aimed at the feet flies the way the mage faces: closer than the hand, on the mage, and just past the hand', () => {
+    for (const id of ['fire', 'bolt']) for (const [x, z] of [[.3, 0], [0, 0], [.55, 0], [.8, .1], [1.5, 0]]) { fresh(); player.face = Math.PI / 2; releaseCast({ id, target: V(x, z), k: rec1(id) }); const v = projs.map((p) => p.vel);
+      ok(v.length > 0 && v.every((q) => q.x > .8 * Math.hypot(q.x, q.z) && Math.hypot(q.x, q.z) > 1), id + ' at ' + [x, z] + ': ' + v.map((q) => [q.x.toFixed(2), q.z.toFixed(2)])); near(projs[0].pos.x, .6, .01, 'leaves from the hand'); }
+    fresh(); player.face = 0; releaseCast({ id: 'bolt', target: V(6, 8), k: rec1('bolt') }); const q = projs[0].vel; near(q.x / q.z, .75, 1e-9, 'far away: straight along the line from the mage to the target'); fresh();
+  }, 'demo');
+  test('the hit flash of the killing blow runs out while the monster is dying', () => {
+    fresh(); const e = mon('lizard', 5, 5, 1); dealDamage(e, 1, 'fire'); logic(1 / 60); ok(e.mats.some((m) => m.emissive.r > m.userData.e0.r + .5), 'setup: lit by the hit'); dealDamage(e, 1e6, 'fire'); ok(e.flash > 0, 'the killing blow flashes');
+    step(9); ok(e.dying > 0 && enemies.includes(e), 'still dying'); ok(e.flash <= 0, 'flash over: ' + e.flash); ok(e.mats.every((m) => m.emissive.equals(m.userData.e0)), 'its own colours'); step(40); ok(!enemies.includes(e), 'gone as before');
+  }, 'demo');
+  test('burnt to death by lava: no step, no cast, no healing in that frame', () => {
+    const run = (hp) => { fresh(); TT[cellOf(0, 0)] = TER.LAVA; player.hp = hp; player.tacc = 3.999; lmb = true; keys[KB.right] = true; updatePlayer(1 / 60); lmb = false; keys[KB.right] = false; };
+    run(1000); ok(player.alive && player.hp < 1000 && player.pos.x > 0 && player.cast && cds.fire > 0, 'control: alive, the mage burns, walks and casts'); run(1); ok(!player.alive, 'dead'); eq(player.hp, 0, 'health'); eq(player.pos.x, 0, 'no step'); eq(cds.fire, 0, 'no cast'); eq(player.cast, null, 'nothing in hand'); fresh();
+  }, 'demo');
+  test('the step after a dialogue waits while EG.pause holds the game, runs once it is released, and is dropped by a retry or the title', () => {
+    let n = 0; const hold = () => EG.pause(true, 'test'), play = () => { playDialog(EG_FLOW.down, () => n++); endDialog(); };
+    try { fresh(); play(); eq(n, 1, 'nobody holds: at once, as before'); EG.on('dialogEnd', hold); play(); eq(n, 1, 'held'); frame(); eq(n, 1, 'still held a frame later'); EG.pause(false, 'test'); eq(n, 1, 'not inside the release'); frame(); eq(n, 2, 'the next frame'); frame(); eq(n, 2, 'only once');
+      for (const drop of [clearWorld, goTitle]) { fresh(); n = 0; play(); drop(); EG.pause(false, 'test'); running = true; frame(); eq(n, 0, 'dropped'); } }
+    finally { EG.off('dialogEnd', hold); EG.pause(false, 'test'); done(); Q('#intro').hidden = true; titleMode(false); }
+  }, 'demo');
+  for (const [way, go] of [['a retry right after a hit', () => restart()], ['pausing right after a hit, the title and a new game', () => { togglePause(true); goTitle(); startStory(0); }]])
+    test(way + ' takes the red rim away and starts no hurt pose', () => {
+      const red = () => /0?\.55\)/.test(Q('#vig').style.boxShadow);
+      try { act(0); hurtPlayer(1, '測試'); ok(red(), 'setup: red'); go(); while (dlg) endDialog(); ok(!red(), 'gone at once'); eq(player.hurtT, 0, 'no hurt pose'); player.maxhp = player.hp = 1e6; step(30); ok(!red(), 'and stays away'); hurtPlayer(1, '測試'); ok(red(), 'the next hit shows it again'); step(20); ok(!red(), 'which fades as before'); }
+      finally { done(); Q('#intro').hidden = true; titleMode(false); }
+    }, 'demo');
+  test('a terrain chain that starts over takes the old ×N away at once', () => {
+    fresh(); const e = mon('spider', 9, 9); onTerrainKill(e); onTerrainKill(e); ok(shown('#chainTag'), 'setup: ×2'); time += 1.3; onTerrainKill(e); eq(chainN, 1, 'starts over'); ok(!shown('#chainTag'), 'tag gone'); onTerrainKill(e); ok(shown('#chainTag') && /2/.test(Q('#chainTag').textContent), '×2 again'); fresh();
+  }, 'demo');
+  test('continue when the save is gone or broken: stays on the title, says so, offers no continue; no new game', () => {
+    let started = 0; const f = () => started++; EG.on('newGame', f); EG.on('continueGame', f);
+    try { for (const bad of [null, '{oops', '{"v":1,"act":99}']) { fresh(); writeSave(1); goTitle(); ok(shown('#goContinue'), 'setup: offered'); if (bad === null) localStorage.removeItem(SAVE_KEY); else localStorage.setItem(SAVE_KEY, bad); Q('#msg').textContent = ''; Q('#goContinue').focus(); Q('#goContinue').onclick();
+        eq(started, 0, 'nothing started'); ok(!running && shown('#intro') && !shown('#goContinue'), 'title without continue'); ok(/存檔/.test(Q('#msg').textContent) && Q('#msg').style.opacity === '1', 'a note'); ok(+getComputedStyle(Q('#msg')).zIndex > +getComputedStyle(Q('#intro')).zIndex, 'above the title screen'); eq(document.activeElement && document.activeElement.id, 'goStory', 'the keyboard goes on from new game'); } }
+    finally { EG.off('newGame', f); EG.off('continueGame', f); done(); Q('#intro').hidden = true; titleMode(false); }
+  }, 'demo');
+  test('settings: each saved field is checked against its own range; a bad one takes the default, the good ones stay', async () => {
+    const key = EG_KEY('eg-settings'), was = localStorage.getItem(key), src = (await (await fetch('kit/systems.js')).text()).split('\n').find((l) => l.startsWith('try{const s=JSON.parse(localStorage.getItem(EG_KEY('));
+    const load = (json) => { localStorage.setItem(key, json); const o = Object.assign({}, SET_DEFAULT); new Function('SET', src)(o); return o; }, D = SET_DEFAULT;
+    try { const a = load('{"master":1e400,"music":100,"sfx":0.25,"voice":-1,"bright":9,"subSize":1.6,"particles":"ultra","fx":"low","reduceShake":true,"lootShapes":0}');
+      eq(JSON.stringify(a), JSON.stringify(Object.assign({}, D, { sfx: .25, subSize: 1.6, fx: 'low', reduceShake: true })), 'bad ones default, good ones kept'); const g = { fx: 'low', bright: 2.5, master: 0, music: 1, sfx: 0, voice: .05, particles: 'mid', reduceShake: true, subSize: .8, lootShapes: false };
+      eq(JSON.stringify(load(JSON.stringify(g))), JSON.stringify(g), 'every value the sliders can give is kept'); }
+    finally { if (was === null) localStorage.removeItem(key); else localStorage.setItem(key, was); }
+  }, 'demo');
 
   // ---------------------------------------------------------------- 5. sound routes
   // record every connect() made while fn runs: which node feeds which, and the gain each gain node starts at

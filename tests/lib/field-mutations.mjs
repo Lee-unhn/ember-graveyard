@@ -79,9 +79,9 @@ export const FIELD_MUTATIONS = [
   ['if (th >= .5 * (1 - (d + .5) / w)) continue;', 'if (th >= .5) continue;', 'set'],                                                      // no fall-off: the whole strip dithers evenly
   ['const th = mk < 0 ? (BAYER', 'const th = true ? (BAYER', 'set'],                                                                       // the mask is ignored
   // follow-ups to the fields above (DEVLOG section 9): glow fade on pixel tiles and CONTENT.look, emitHot, clearWorld and rite bolts, meteor / burn / rite events, EG.fx ground, bloom hue
-  ['const k = G.lv[i], n = G.S * 4, b = G.tmp; if (k === 1) return;', 'const k = G.lv[i], n = G.S * 4, b = G.tmp; return;', 'set'],              // the new tile shows at once
+  ['const k = G.lv[i], n = G.S * 4, b = G.snap[i] || G.tmp; if (k === 1) return;', 'const k = G.lv[i], n = G.S * 4, b = G.tmp; return;', 'set'],              // the new tile shows at once
   ['src0.push(c < 0 || G.lv[j] === 1 || G.old[j] < 0 ? -1 : off(G.old[j], j));', 'src0.push(-1);', 'set'],                                   // the neighbours' sides jump
-  ['if (!k) { old[i] = shown[i]; continue; }', '', 'set'],                                                                                       // the tile shown before is never kept
+  ['if (!k) { if (lv[i] === 1) { old[i] = shown[i]; delete G.snap[i]; } else if (lv[i]) snapCell(i); continue; }', '', 'set'],                                                                                       // the tile shown before is never kept
   ['- was[c]) * Math.min(1, g);', '- was[c]);', 'look'],                                                                                        // CONTENT.look's tint and glow jump
   ['&& g < 2 ? egGF.max : 1)', '&& g < 2 ? 1 : 1)', 'look'],                                                                                  // the look glow ignores max
   ["'fireTrail','emitHot'])", "'fireTrail'])", 'demo'],                                                                            // hot ground draws game numbers
@@ -94,17 +94,36 @@ export const FIELD_MUTATIONS = [
   ["rites.splice(i, 1); egOb('rite', o, 'expire');", 'rites.splice(i, 1);', 'set'],                                                           // a rite run by kit/spellkit.js never ends
   ["cast:(n==='rite'?o.k:o.c)||null", 'cast:o.c||null', 'demo'],                                                                               // a rite reports its centre as its cast
   ['ground: o.ground === true ? FLAT : null', 'ground: null', 'set'],                                                                          // the option is ignored
-  ['if (f.ground) { qa.y = qb.y = .06; qs.set(0, -1, 0); } else camera', 'camera', 'set'],                                                     // a stretched one still faces the camera
+  ['if (f.ground) { qa.y = qb.y = .06;', 'if (false) { qa.y = qb.y = .06;', 'set'],                                                     // a stretched one still faces the camera
   ["c += egB * max( floor( egM * '", "c += max( floor( egB * '", 'look'],                                                                       // each colour stepped by itself again
   // screens that must not overlap, Tab, numbers carried over (DEVLOG section 10)
   ['egSafe=()=>/^(dialog|', 'egSafe=()=>/^(', 'demo'],                                                                                      // a lit tower does not protect
   ['outro|end)$/.test(', 'end)$/.test(', 'demo'],                                                                                     // nor does a fallen boss
   ['egSafe=()=>/^(', 'egSafe=()=>egSafe.s=egSafe.s||/^(', 'demo'],   // the protection never ends
-  ['if(k>=1||egSafe()){', 'if(k>=1){', 'demo'],                                                                                             // the shock wave outlives the boss
+  ['s.t+=egSafe()?9:dt;', 's.t+=dt;', 'demo'],                                                                                             // the shock wave outlives the boss
   ['&&!e.flags.dark&&player.alive){', '&&!e.flags.dark){', 'demo'],                                                                         // half-health words over the death screen
   ['after(2.8,()=>player.alive&&playDialog(', 'after(2.8,()=>playDialog(', 'demo'],                                                         // the words after the fall over the death screen
-  ['if(dlg){dlg.then=null;endDialog()}for(const k in cds)', 'for(const k in cds)', 'demo'],                                                 // an open dialogue is carried into the retry
+  ['if(dlg){dlg.then=null;endDialog()}egNext=null;', 'egNext=null;', 'demo'],                                                 // an open dialogue is carried into the retry
   ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){", 'demo'],                                                                         // Tab opens the bag behind every screen
   ['pickups=0;wave=1;', 'pickups=0;', 'demo'],                                                                                              // story monsters hit as hard as the last free-play wave
   ['tk=story.tk||0;', 'tk=terrainKills;', 'demo'],                                                                                          // the ending forgets the terrain kills before a retry
+  // small states that outlived their moment (DEVLOG section 11)
+  ['dir=egDir(c);', 'dir=new V3(c.target.x-h.x,0,c.target.z-h.z).normalize();', 'demo'],                                                    // a click at the feet sends the spell backwards
+  ['return d.lengthSq()<1?d.set(Math.sin(player.face),0,Math.cos(player.face)):d.normalize()', 'return d.normalize()', 'demo'],              // a click on the mage gives no direction
+  ['if(e.flash>0&&(e.flash-=dt)<=0)for(const m of e.mats)m.emissive.copy(m.userData.e0);', '', 'demo'],                                       // the hit flash lasts the whole death
+  ['egLava(dt);if(player.alive&&!egEnd()){', "if(player.alive&&!egEnd()){if(lmb)tryCast('fire',1);egLava(dt);", 'demo'],                     // burnt to death, the mage still casts and heals
+  ['if(egHeld)egNext=t;else t()', 't()', 'demo'],                                                                                             // the next step runs behind a held screen
+  ["egNext=null;$('#vig')", "$('#vig')", 'demo'],                                                                      // the waiting step survives a retry
+  ["$('#vig').style.boxShadow='';for(", 'for(', 'demo'],                                                                                      // the red rim survives a retry
+  ["}else $('#chainTag').hidden=true}", '}}', 'demo'],                                                                                       // the tag of a broken chain stays
+  ["if(s)startStory(s.act,true);else{", "if(1)startStory(s?s.act:0,!!s);else{", 'demo'],                                                     // continue without a save starts over
+  ['&&egSetOk(k,s[k]))', ')', 'demo'],                                                                                                       // any number is a volume
+  // found by a review of sections 9 and 10 (DEVLOG section 12)
+  ['||dlg||egSafe())return;', '||egSafe())return;', 'demo'],                                                                                 // killed in the frame the half-health words open
+  ["if(egSafe())player.tacc=0;else if(k&&", 'if(k&&', 'demo'],                                                                              // lava burn saved up while nothing hurts
+  ["if(o.alive){o.lastKind='';killEnemy(o)}", 'if(o.alive)killEnemy(o);', 'demo'],                                                            // minions swept away count as terrain kills
+  ['egGL.includes(j)||egGL.push(j)', 'egGL.push(j)', 'set'],                                                                                // a cell that changes again fades twice as fast
+  ['b = G.snap[i] = new Uint8Array(n * S)', 'b = new Uint8Array(n * S); G.old[i] = G.shown[i]; const o1 = 0', 'set'],                                                   // and jumps to the full tile it was fading to
+  ['z = f < 1 && G.snap[nb[q]]', 'z = null', 'set'],                                                                                       // so do the sides on its neighbours
+  ['qs.set(0, 1, 0);', 'qs.set(0, -1, 0);', 'set'],                                                                                    // a strip on the ground lies upside down
 ];

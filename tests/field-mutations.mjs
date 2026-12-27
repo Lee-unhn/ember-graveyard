@@ -2,7 +2,7 @@
 // Plant each engine-field defect (tests/lib/field-mutations.mjs, DEVLOG timeline #55) ALONE in a scratch copy and require node tests/unit.mjs --fields-only
 // to turn red, on the page the list names (demo, set or look). tests/run-all.mjs plants every defect at once, which only proves
 // that the suites as a whole notice; this proves each defect is caught.
-//   node tests/field-mutations.mjs [--only=<index>[,<index>...]] [--from=<index>] [--to=<index>]   (about 1 to 2 minutes per defect)
+//   node tests/field-mutations.mjs [--only=<index>[,<index>...]] [--from=<index>] [--to=<index>]   (under a minute per defect: only the page the list names is run)
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -23,7 +23,7 @@ for (const [i, [needle, repl, suite]] of FIELD_MUTATIONS.entries()) {
     const hit = files.filter((f) => readFileSync(f, 'utf8').includes(needle));
     if (hit.length !== 1) { rows.push([i, needle, `needle found in ${hit.length} files`]); console.log(`${i}. ${rows.at(-1)[2]}`); continue; }
     writeFileSync(hit[0], readFileSync(hit[0], 'utf8').replace(needle, () => repl));
-    const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'unit.mjs'), '--fields-only'], { env: { ...process.env, EG_ROOT: dir }, encoding: 'utf8', timeout: 900000 });
+    const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'unit.mjs'), '--fields-only', `--fields-mode=${suite}`], { env: { ...process.env, EG_ROOT: dir }, encoding: 'utf8', timeout: 900000 });
     const fails = (r.stdout || '').split('\n').filter((l) => /^\s+FAIL /.test(l) && l.includes(`fields(${suite})`)).map((l) => l.trim().slice(5, 110));
     rows.push([i, needle, r.status !== 0 && fails.length ? `RED (${fails.length}): ${fails[0] || '(runner)'}` : 'GREEN - not caught']);
   } finally { rmSync(dir, { recursive: true, force: true }); }

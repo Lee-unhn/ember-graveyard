@@ -191,9 +191,9 @@
   function tickStates(dt) { for (const e of enemies) if (e.sk) for (const k of STATES) if (e.sk[k] > 0) e.sk[k] = Math.max(0, e.sk[k] - dt); }
   wrap('updateEnemies', (f0) => function (dt) {
     const held = [];
-    for (const e of enemies) if (e.alive && e.sk) { if (e.sk.stun > 0) e.atk = Math.max(e.atk, dt + 1e-3); if (e.sk.root > 0) held.push(e, e.pos.x, e.pos.z); }
+    for (const e of enemies) if (e.alive && e.sk) { if (e.sk.stun > 0) e.atk = Math.max(e.atk, dt + 1e-3); if (e.sk.root > 0) { held.push(e, e.pos.x, e.pos.z); e.sk.at = e.pos.clone(); } }
     f0.apply(this, arguments);
-    for (let k = 0; k < held.length; k += 3) { const e = held[k]; if (e.alive) { e.pos.x = held[k + 1]; e.pos.z = held[k + 2]; } }
+    for (let k = 0; k < held.length; k += 3) { const e = held[k]; e.sk.at = null; if (e.alive) { e.pos.x = held[k + 1]; e.pos.z = held[k + 2]; } }
     for (const e of enemies) if (e.alive && grounded(e)) e.g.position.y = 0;
   });
   wrap('terrainEffects', (f0) => function (e, dt) {

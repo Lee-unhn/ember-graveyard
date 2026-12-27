@@ -772,12 +772,12 @@ window.__runUnit = async (only) => {
     eq(land(.8, { meteorSizeRadius: false }), true, 'switch off: the small one reaches too'); eq(land(1.05, { meteorSizeRadius: false }), true);
     fresh();
   });
-  test('F06 the boss falls and the player dies before the ending: restart goes on to the ending, never back to act 4 with the boss fight wiped', () => {
-    const toOutro = () => { fresh(); story.on = true; story.act = ACTS.length - 1; player.pos.set(0, 0, 14); startBoss(); const b = story.boss; b.hp = 0; killEnemy(b); eq(story.phase, 'outro'); };
-    toOutro(); hurtPlayer(1e9, '測試'); ok(!player.alive); restart();
+  test('F06 the boss falls to a spell of a player who is already down (after the fall nothing hurts any more): restart goes on to the ending, never back to act 4 with the boss fight wiped', () => {
+    const toOutro = () => { fresh(); story.on = true; story.act = ACTS.length - 1; player.pos.set(0, 0, 14); startBoss(); const b = story.boss; hurtPlayer(1e9, '測試'); ok(!player.alive); b.hp = 0; killEnemy(b); eq(story.phase, 'outro'); };
+    toOutro(); restart();
     ok(player.alive, 'alive again'); eq(story.phase, 'outro', 'still after the boss'); eq(story.act, ACTS.length - 1); eq(enemies.filter((e) => e.alive).length, 0, 'no act-4 monsters spawned'); eq(dlg && dlg.id, EG_FLOW.down, 'the dialogue that follows the fall'); ok($('#ending').hidden, 'ending screen not yet');
     endDialog(); eq(story.phase, 'end'); ok(!$('#ending').hidden, 'then the ending'); eq(dlg, null);
-    toOutro(); logic(2); ok(enemies.every((e) => !e.alive), 'minions already cleared'); hurtPlayer(1e9, '測試'); restart(); eq(story.phase, 'outro'); eq(dlg && dlg.id, EG_FLOW.down); endDialog(); eq(story.phase, 'end');
+    toOutro(); logic(2); ok(enemies.every((e) => !e.alive), 'minions already cleared'); restart(); eq(story.phase, 'outro'); eq(dlg && dlg.id, EG_FLOW.down); endDialog(); eq(story.phase, 'end');
     restart(); eq(story.phase, 'end', 'restart on the ending screen stays on it'); ok(!$('#ending').hidden); eq(enemies.length, 0);
     // a retry during the fight itself still restarts the boss, without replaying the pre-boss dialogue (F07)
     const keep = { ...EG_FLOW };
@@ -1031,7 +1031,7 @@ window.__runUnit = async (only) => {
       eq(log.map((x) => x[0] + ':' + x[1]).join(), 'continueGame:2,actStart:2', 'continue: continueGame before actStart, and no towerLit for the towers the save had lit');
       eq(log[0][2], TOWERS.map((T, i) => (i < 2) + '/' + (i === 2)).join(), 'towers 0 and 1 lit, tower 2 active, when the listener runs');
       log.length = 0; localStorage.removeItem(SAVE_KEY); document.querySelector('#goContinue').onclick(); while (dlg) endDialog();
-      eq(log.map((x) => x[0]).join(), 'newGame,actStart', 'continue with no save is a new game');
+      eq(log.length, 0, 'continue with no save starts nothing (tests/fields.spec.js looks at the title screen)');
     } finally { for (const n in L) EG.off(n, L[n]); if (prev === null) localStorage.removeItem(SAVE_KEY); else localStorage.setItem(SAVE_KEY, prev); story.on = false; fresh(); }
   });
   test('pause owners: held while any owner holds, each owner releases only its own hold, the one-argument calls still work', () => {

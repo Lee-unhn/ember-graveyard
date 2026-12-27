@@ -70,11 +70,19 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // small states that outlived their moment (DEVLOG section 11): settings out of range refused, a spell aimed from the mage's centre, lava before anything else in the mage's frame,
+  // the step after a dialogue waits while EG.pause holds the game, continue without a save stays on the title, a broken chain takes its tag along, the hit flash runs out on a dying monster,
+  // a rooted monster (kit/spellkit.js) is judged where it stands
+  ["===typeof SET_DEFAULT[k]&&egSetOk(k,s[k]))", "===typeof SET_DEFAULT[k])"], ["dir=egDir(c);", "dir=new V3(c.target.x-h.x,0,c.target.z-h.z).normalize();"], ["  egLava(dt);if(player.alive", "  if(player.alive"],
+  ["*(ptp.pm||1);\n", "*(ptp.pm||1);\n    if(ptp.pd){player.tacc=(player.tacc||0)+ptp.pd*dt;if(player.tacc>=4){const a=player.tacc;player.tacc=0;hurtPlayer(a,EG_TERM.lava)}}\n"],
+  ["if(t){if(egHeld)egNext=t;else t()}}", "if(t)t()}"], ["  egThen();if(running", "  if(running"], ["const s=readSave();if(s)startStory(s.act,true);else{refreshTitle();$('#goStory').focus();note('讀不到存檔，請開新遊戲')}}", "const s=readSave();startStory(s?s.act:0,!!s)}"],
+  ["egChainTone(chainN)}else $('#chainTag').hidden=true}", "egChainTone(chainN)}}"], ["if(e.dying>=0){if(e.flash>0&&(e.flash-=dt)<=0)for(const m of e.mats)m.emissive.copy(m.userData.e0);e.dying+=dt;", "if(e.dying>=0){e.dying+=dt;"],
+  ["*tm*dt;egHold(e);", "*tm*dt;"], ["f.pos.z-=oz/od*p;egHold(e)}}", "f.pos.z-=oz/od*p}}"], ["    egHold(e);const pd=", "    const pd="],
   // screens that must not overlap (DEVLOG section 10): no harm while egSafe() (from lighting a tower to the next act, and after the boss falls), Tab for the bag only while egPlay(),
   // no boss words over a mage who is down, free play's wave dropped, terrain kills of the whole run kept in story.tk for the ending
-  ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){"], ["if(!player.alive||egSafe())return;player.hp-=d;", "if(!player.alive)return;player.hp-=d;"],
+  ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){"], ["if(!player.alive||dlg||egSafe())return;player.hp-=d;", "if(!player.alive)return;player.hp-=d;"],
   ["player.kills=0;pickups=0;wave=1;\n", "player.kills=0;pickups=0;\n"], ["t0:time,bestChain:0,tk:0});", "t0:time,bestChain:0});"], ["&&!e.flags.dark&&player.alive){", "&&!e.flags.dark){"],
-  ["if(k>=1||egSafe()){scene.remove(s.mesh);", "if(k>=1){scene.remove(s.mesh);"], ["after(2.8,()=>player.alive&&playDialog(", "after(2.8,()=>playDialog("],
+  ["const s=shocks[i];s.t+=egSafe()?9:dt;", "const s=shocks[i];s.t+=dt;"], ["if(o.alive){o.lastKind='';killEnemy(o)}", "if(o.alive)killEnemy(o);"], ["after(2.8,()=>player.alive&&playDialog(", "after(2.8,()=>playDialog("],
   ["const s=Math.round(time-story.t0),tk=story.tk||0;", "const s=Math.round(time-story.t0);"], ["地形擊殺 ${tk}（${player.kills?Math.round(tk/player.kills*100):0}%）", "地形擊殺 ${terrainKills}（${player.kills?Math.round(terrainKills/player.kills*100):0}%）"],
   ["terrainKills++;story.tk++;", "terrainKills++;"],
   // meteor, burning-ground and rite events, projEnd from clearWorld (DEVLOG section 9): one call into kit/core.js's egOb per line; clearWorld leaves projectiles, shock waves, timers,
@@ -242,7 +250,8 @@ const REVERSE = [
   ["scene.remove(b.decal);egFree(b.decal)}", "scene.remove(b.decal)}"],
   ["scene.remove(b.decal);egFree(b.decal);burns", "scene.remove(b.decal);b.decal.material.dispose();burns"],
   ["scene.remove(o.mesh);egFree(o.mesh);rites", "scene.remove(o.mesh);o.mesh.material.dispose();rites"]];
-const HTML_FORWARD = [['<div class="nm">無燈之主</div>', '<div class="nm"></div>'],
+const HTML_FORWARD = [['pointer-events:none;z-index:6;white-space:nowrap}\n', 'pointer-events:none;z-index:6;white-space:nowrap}\n.on-title #msg{z-index:11}\n'],   // notes are readable over the title screen
+  ['<div class="nm">無燈之主</div>', '<div class="nm"></div>'],
   ['<p class="note" id="introNote">故事模式約 15 分鐘：點亮四座燈塔、學會四招法術，最後對上無燈之主。自由試玩：四招全開，可切換拆解台。需要鍵盤與滑鼠；怪物死後會掉裝備，走過去自動撿起，按 I 穿上。</p>', '<p class="note" id="introNote"></p>'],
   ['color:#d6cdb9">四座燈塔重新亮起。燼語墓園今晚會很安靜。</p>', 'color:#d6cdb9"></p>']];
 const unhardened = (t) => t.split('\n').filter((l) => !l.trim().startsWith(MARK)).join('\n');
