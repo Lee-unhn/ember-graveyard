@@ -194,7 +194,7 @@ function dropMeteor(T,sc,delay){after(delay,()=>{
   ring.rotation.x=-Math.PI/2;ring.position.set(T.x,.06,T.z);ring.scale.setScalar(2.4*sc);scene.add(ring);
   const from=new V3(T.x-7,22,T.z-6),mesh=new THREE.Mesh(rockGeo,rockMat.clone());mesh.scale.setScalar(.85*sc);mesh.position.copy(from);scene.add(mesh);
   const m={pos:from.clone(),from,to:T.clone(),t:0,dur:.75,sc,mesh,ring,acc:{},dead:false,vel:new V3(7,-22,6).multiplyScalar(1/.75),c:egCur};
-  m.light=attachLight(m,0xff6a20,3,12,sc>1.2);meteors.push(m)})}
+  m.light=attachLight(m,0xff6a20,3,12,sc>1.2);meteors.push(m);egOb('meteor',m)})}
 function updateMeteors(dt){
   for(let i=meteors.length-1;i>=0;i--){const m=meteors[i];m.t+=dt;const k=Math.min(1,m.t/m.dur),e=k*k*.45+k*.55;
     m.pos.lerpVectors(m.from,m.to,e);m.pos.y=Math.max(m.pos.y,.2);m.mesh.position.copy(m.pos);m.mesh.rotation.x+=dt*3;m.mesh.rotation.z+=dt*2.2;
@@ -203,7 +203,7 @@ function updateMeteors(dt){
     rate(m.acc,'f',180,dt,()=>ADD.emit({x:m.pos.x+rand(-.5,.5)*s,y:m.pos.y+rand(-.4,.5)*s,z:m.pos.z+rand(-.5,.5)*s,vx:-m.vel.x*.06+rand(-.6,.6),vy:-m.vel.y*.06,vz:-m.vel.z*.06+rand(-.6,.6),kind:0,fm:0,fps:28,life:rand(.25,.4),s0:1.7*s,s1:.3,rs:rand(-2,2),r:1,g:.85,b:.65,a0:1,a1:0}));
     rate(m.acc,'s',45,dt,()=>SMOKE.emit({x:m.pos.x,y:m.pos.y+.3,z:m.pos.z,vx:rand(-.3,.3),vy:rand(.2,.6),vz:rand(-.3,.3),kind:2,fm:1,life:rand(1.2,1.6),s0:1.2*s,s1:3*s,rs:rand(-.6,.6),r:.3,g:.27,b:.25,a0:.5,a1:0,fadeIn:.1}));
     rate(m.acc,'e',40,dt,()=>{const d=randUnit();ADD.emit({x:m.pos.x,y:m.pos.y,z:m.pos.z,vx:d.x*2,vy:d.y*2+1,vz:d.z*2,kind:3,fm:2,frame:8+randi(0,7),life:rand(.4,.8),s0:.18,s1:.04,drag:1,r:1,g:.6,b:.2,a0:1,a1:0})});
-    if(k>=1){meteors.splice(i,1);m.dead=true;egCur=m.c;scene.remove(m.ring);egFreeMat(m.ring);const p=m.to.clone();p.y=.35;
+    if(k>=1){meteors.splice(i,1);m.dead=true;egOb('meteor',m,'land');egCur=m.c;scene.remove(m.ring);egFreeMat(m.ring);const p=m.to.clone();p.y=.35;
       explode(p,1.7*s);
       for(let j=0;j<30;j++){const d=randUnit(),sp=rand(4,9);SMOKE.emit({x:p.x,y:.3,z:p.z,vx:d.x*sp,vy:Math.abs(d.y)*sp+2,vz:d.z*sp,kind:2,fm:2,frame:randi(0,4),life:rand(.6,1),s0:.35,s1:.2,grav:18,r:.2,g:.16,b:.13,a0:.9,a1:.6})}
       const M=spellP('meteor');aoe(p,M.radius*egMetR(s),M.damage*(combatCfg().meteorSizeDamage?s:1)*fireMul(),'fire',0,'meteor');addBurn(p,M.burnRadius*egMetR(s),M.burnTime);meteorTerrain(p,2.2*egMetR(s));damageProps(p,2.6*egMetR(s),3,'meteor');
@@ -215,20 +215,20 @@ function updateMeteors(dt){
 }
 function addBurn(pos,r,life){const decal=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:scorchTex,transparent:true,depthWrite:false,opacity:.9}));
   decal.rotation.x=-Math.PI/2;decal.rotation.z=rand(0,TAU);decal.position.set(pos.x,.03+Math.random()*.01,pos.z);decal.scale.setScalar(r*2.4);scene.add(decal);
-  const b={pos:new V3(pos.x,.4,pos.z),r,life,t:0,acc:{},tick:.25,decal,dead:false,ly:.3,c:egCur};b.light=attachLight(b,0xff6a24,1.6,r*3,false,.5);burns.push(b)}
+  const b={pos:new V3(pos.x,.4,pos.z),r,life,t:0,acc:{},tick:.25,decal,dead:false,ly:.3,c:egCur};b.light=attachLight(b,0xff6a24,1.6,r*3,false,.5);burns.push(b);egOb('burn',b)}
 function updateBurns(dt){for(let i=burns.length-1;i>=0;i--){const b=burns[i];b.t+=dt;const fade=1-ss(b.life-.6,b.life,b.t);
   if(b.t<b.life-.4)rate(b.acc,'f',22*b.r,dt,()=>{const a=rand(0,TAU),rr=Math.sqrt(Math.random())*b.r*.9;
     ADD.emit({x:b.pos.x+Math.cos(a)*rr,y:.2,z:b.pos.z+Math.sin(a)*rr,vx:rand(-.2,.2),vy:rand(1,2.2),vz:rand(-.2,.2),kind:0,fm:0,fps:24,life:rand(.4,.7),s0:rand(.5,1),s1:.15,r:1,g:.8,b:.6,a0:.95,a1:0,fadeIn:.15})});
   rate(b.acc,'e',8,dt,()=>ADD.emit({x:b.pos.x+rand(-b.r,b.r)*.7,y:.2,z:b.pos.z+rand(-b.r,b.r)*.7,vy:rand(.8,1.6),vx:rand(-.3,.3),vz:rand(-.3,.3),kind:3,fm:2,frame:8,life:rand(.8,1.2),s0:.12,s1:.03,r:1,g:.55,b:.2,a0:1,a1:0}));
   b.tick-=dt;if(b.tick<=0&&b.t<b.life){b.tick=.5;egCur=b.c;aoe(b.pos,b.r,7*fireMul(),'burn',0,'meteorBurn');const a=rand(0,TAU),rr=Math.random()*b.r;applyEl(cellOf(b.pos.x+Math.cos(a)*rr,b.pos.z+Math.sin(a)*rr),'fire');egCur=null}
   b.decal.material.opacity=.9*fade;if(b.light&&b.light.owner===b)b.light.i0=1.6*fade;
-  if(b.t>=b.life){b.dead=true;scene.remove(b.decal);egFree(b.decal);burns.splice(i,1)}}}
+  if(b.t>=b.life){b.dead=true;scene.remove(b.decal);egFree(b.decal);burns.splice(i,1);egOb('burn',b,'expire')}}}
 
 /* ---------- 血環（法陣＋八道血光） ---------- */
 const rites=[];
 function startBlood(){const c=player.pos.clone(),mat=runeMaterial(),mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
   mesh.rotation.x=-Math.PI/2;mesh.position.set(c.x,.05,c.z);mesh.scale.setScalar(.01);scene.add(mesh);
-  const o={t:0,cs:castMul(),c,mesh,bolts:[],pos:new V3(c.x,.4,c.z),dead:false,acc:{},k:egCur};o.light=attachLight(o,0xff1f35,2.6,8);rites.push(o);sfx.blood()}
+  const o={t:0,cs:castMul(),c,mesh,bolts:[],pos:new V3(c.x,.4,c.z),dead:false,acc:{},k:egCur};o.light=attachLight(o,0xff1f35,2.6,8);rites.push(o);egOb('rite',o);sfx.blood()}
 function updateRites(dt){
   for(let i=rites.length-1;i>=0;i--){const o=rites[i];o.t+=dt*o.cs;const ts=o.t,R=spellP('blood'),q=R.duration/2.4;
     const op=ss(.12,.4,ts)*(1-ss(1.9*q,2.4*q,ts));setOpacity(o.mesh.material,op);o.mesh.scale.setScalar(.01+3.4*ss(.1,.5,ts));o.mesh.rotation.z+=dt*.7;
@@ -252,7 +252,7 @@ function updateRites(dt){
         if(t>=1){b.dead=true;egCur=o.k;explode(b.pos,.5,[1,.25,.32],false);sfx.boom(.45);
           terrainBlast(new V3(b.pos.x,0,b.pos.z),1.2,'blood');
           if(b.target&&b.target.alive)dealDamage(b.target,R.damage*spellMul(),'blood','blood');else aoe(b.pos,1.3,18*spellMul(),'blood',0,'blood');egCur=null}}}
-    if(ts>2.45*q&&o.bolts.every(b=>b.dead)){o.dead=true;scene.remove(o.mesh);egFree(o.mesh);rites.splice(i,1)}}
+    if(ts>2.45*q&&o.bolts.every(b=>b.dead)){o.dead=true;scene.remove(o.mesh);egFree(o.mesh);rites.splice(i,1);egOb('rite',o,'expire')}}
 }
 
 /* ---------- 裝備與行囊 ---------- */

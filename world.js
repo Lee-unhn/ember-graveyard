@@ -230,7 +230,7 @@ function updateProps(dt){for(const p of props){if(p.off)continue;
 function resetProps(){for(const p of props){p.state='up';p.t=0;p.hp=p.hp0;if(p.ob)p.ob.r=p.ob.r0;
   if(p.kind==='fence')setFence(p.idx,true);else{p.g.quaternion.copy(p.q0);p.g.position.copy(p.pos0)}
   if(p.kind==='tree'){p.mat.color.setHex(0x2a211b);p.acc={}}if(p.kind==='sarc'){p.lid.position.copy(p.lid0);p.lid.rotation.set(0,0,0)}}}
-function resetTerrain(){TT.set(TT0);TM.fill(0);THP.fill(0);booms.length=0;hot.length=0;for(let i=0;i<GN*GN;i++)paintCell(i);terrFull=true;resetProps();terrainKills=0;chainN=0;chainT=-9;$('#chainTag').hidden=true}
+function resetTerrain(){TT.set(TT0);TM.fill(0);THP.fill(0);booms.length=hot.length=emitHot.acc=0;for(let i=0;i<GN*GN;i++)paintCell(i);terrFull=true;resetProps();terrainKills=0;chainN=0;chainT=-9;$('#chainTag').hidden=true}
 function updateTerrain(dt){caAcc+=dt;if(caAcc>=.2){automata(caAcc);caAcc=0}
   for(let k=booms.length-1;k>=0;k--){booms[k].t-=dt;if(booms[k].t<=0){const b=booms[k];booms.splice(k,1);egCur=b.c;boom(b.i);egCur=null}}
   updateProps(dt);emitHot(dt);

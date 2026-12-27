@@ -143,7 +143,7 @@
 | 欄位 | 預設 | 說明 |
 |---|---|---|
 | `visualRandom` | false | `true`＝載入時就打開畫面專用的亂數（見「量測用」的 `EG.visualRandom`）：粒子、電弧、爆炸與每格的畫面更新不再抽遊戲用的亂數 |
-| `glowFade` | false | `true` 或 `{ secs, max }`（預設 `{ secs: 0.4, max: 0.5 }`）：開了減少閃爍（`EG.reduceFlashing(true)`）時，地面上的發光（帶電水、火焰、熔岩、血沼、磷火墳）逐格淡入：一格開始發光（或換成另一種發光地形）就從 0 在 `secs` 秒內升到原亮度的 `max` 倍，之後停在 `max`；已經亮著的格子在打開減少閃爍時直接降到 `max`，關掉後回原亮度。沒開減少閃爍時照舊。也可以用 `EG.glowFade(設定)` 隨時改（`false` 關掉，不給參數＝讀目前設定） |
+| `glowFade` | false | `true` 或 `{ secs, max }`（預設 `{ secs: 0.4, max: 0.5 }`）：開了減少閃爍（`EG.reduceFlashing(true)`）時，地面上的發光（帶電水、火焰、熔岩、血沼、磷火墳）逐格淡入：一格開始發光（或換成另一種發光地形）就從 0 在 `secs` 秒內升到原亮度的 `max` 倍，之後停在 `max`；已經亮著的格子在打開減少閃爍時直接降到 `max`，關掉後回原亮度。沒開減少閃爍時照舊。像素地磚（`CONTENT.sprites.ground`）與 `CONTENT.look.terrain` 的色調、自發光跟著同一個進度：從那一格原本的樣子在 `secs` 秒內變成新的樣子，地磚與色調到 100%，自發光到 `max` 倍。也可以用 `EG.glowFade(設定)` 隨時改（`false` 關掉，不給參數＝讀目前設定） |
 | `shadowTransparentBodies` | false | 畫質「高」時，半透明（不透明度 0.5 以上、一般混合、寫入深度）的主體要不要投影。長袍、幽魂這類外觀為了半透明設成透明材質，預設不投影（示範版現況）；設 true 後它們像不透明的怪物一樣有影子。光柱、地面光暈、貼地陰影不受影響 |
 
 ## 像素圖素材（可選 `CONTENT.sprites`）
@@ -264,7 +264,7 @@ CONTENT.sprites = {
 | `bloodBolt` | 血環射出的每一顆血珠的光點（循環，跟著血珠，血珠打中或消失就收掉） | 0.8 |
 | `custom:<名字>` | 不換任何東西：內容自己的特效，名字用英數字、`_`、`-`，只由 `EG.fx` 播放 | 1 |
 
-`EG.fx(鍵, { pos | follow | from + to, scale, tint })`：播一個上表的翻頁圖（引擎的鍵或 `custom:<名字>`），只在有 `CONTENT.sprites` 時存在。`pos` 是一個點（`{ x, y, z }` 或 `[x, y, z]`，`y` 省略為 0），播一次；`follow` 是任何有 `pos`（`THREE.Vector3`）的物件，翻頁圖循環並跟著它，直到它的 `dead` 為 `true`；`from` 和 `to` 兩個點則拉成長條。`scale` 乘在 `size` 上，`tint` 是 `[r, g, b]`。回傳播放中的那一筆；`CONTENT.sprites.fx` 沒有這個鍵（或圖集讀不到）時警告並回傳 `null`。
+`EG.fx(鍵, { pos | follow | from + to, scale, tint, ground })`：播一個上表的翻頁圖（引擎的鍵或 `custom:<名字>`），只在有 `CONTENT.sprites` 時存在。`pos` 是一個點（`{ x, y, z }` 或 `[x, y, z]`，`y` 省略為 0），播一次；`follow` 是任何有 `pos`（`THREE.Vector3`）的物件，翻頁圖循環並跟著它，直到它的 `dead` 為 `true`；`from` 和 `to` 兩個點則拉成長條。`scale` 乘在 `size` 上，`tint` 是 `[r, g, b]`。`ground: true` 讓圖平貼地面（離地 0.06 公尺，忽略點或物件的 `y`；圖的上緣朝 -z；`face` 不作用），三種放法都能用；不給照舊面向鏡頭。回傳播放中的那一筆；`CONTENT.sprites.fx` 沒有這個鍵（或圖集讀不到）時警告並回傳 `null`。
 
 | 欄位 | 說明 |
 |---|---|
@@ -353,7 +353,7 @@ A 沒有正式的像素素材；測試用程式在畫布上畫出的色塊與方
 | `mist` | `{ color, mul }`：地面薄霧三層的顏色與不透明度倍率 |
 | `terrain` | `{ 地形名或 default: { tint: [r, g, b], glow } }`。`tint` 是 0–1 的色調，在受光之前乘在地面（地形層）上，柵欄外的地面乘 `SOIL`（沒有就 `default`）的色調；`glow` 0–1 是那種地形自己發光的比例，用地面原本的顏色再乘上該像素亮度的平方（亮的裂縫與火苗發光、暗的底色不亮，不加平滑漸層）。每格一個像素的資料，地形改變時只把變了的格送進顯示卡 |
 | `steps` | `{ perUnit, dither }`：地面上點光源（塔、法術、燈、裝飾的燈）的亮度變成階梯，每 1 單位亮度 `perUnit` 階；階與階的交界 `dither`（0–1）寬用 4×4 網點交錯。月光不分階。只作用在地面與地形層（角色與擺設是四個頂點的方片，分階看不出來） |
-| `bands` | `{ bloom, fog, mist, halo, dither }`：把平滑漸層換成幾階平塗（像素風的色階）。`bloom`＝後製光暈（畫質「高」才有）、`fog`＝指數霧（三種畫質都有；改的是 three.js 共用的霧著色器，全場有霧的材質一起換）、`mist`＝地面薄霧三層共用的雜訊圖的不透明度、`halo`＝塔與裝飾光暈貼圖的階數（不設時 4）；前三者 2–32 的整數，不設＝照舊平滑。`dither` 0–1：階與階的交界用 4 格的畫面圖樣錯開多寬，預設 0（硬邊）。載入時套用一次 |
+| `bands` | `{ bloom, fog, mist, halo, dither }`：把平滑漸層換成幾階平塗（像素風的色階）。`bloom`＝後製光暈（畫質「高」才有）、`fog`＝指數霧（三種畫質都有；改的是 three.js 共用的霧著色器，全場有霧的材質一起換）、`mist`＝地面薄霧三層共用的雜訊圖的不透明度、`halo`＝塔與裝飾光暈貼圖的階數（不設時 4）；前三者 2–32 的整數，不設＝照舊平滑。`bloom` 依最亮的那個顏色分階，另外兩色等比例跟著，色相不變。`dither` 0–1：階與階的交界用 4 格的畫面圖樣錯開多寬，預設 0（硬邊）。載入時套用一次 |
 | `towers` | `{ y, distance, mul, colors, halo, flame }`：塔的燈的高度、照亮半徑（設了就改用平方衰減）、強度倍率、依塔的順序的顏色；`halo` 見下；`flame` 是點亮的塔上方的火焰粒子：`true`（預設，照舊在 3.8 公尺）、`false`（不畫）、數字（改在這個高度，公尺）。`false` 時粒子仍以大小 0、全透明的方式發出，所以引擎為它抽的亂數一個不少 |
 | `actors` | `{ diffuse, fill, fillColor }`：像素圖角色（`CONTENT.sprites.actors`，`lit` 不是 false 的）受光的比例、補光強度與顏色。補光用角色自己的圖當自發光，暗處輪廓清楚、冷色光下不偏色 |
 | `props` | 同上，給像素圖擺設（`CONTENT.sprites.props`） |
@@ -656,9 +656,9 @@ addEventListener('pointerdown', () => { const bus = EG.musicBus(); if (bus && !w
 |---|---|
 | `EG.seed(n)` | 從現在起 `Math.random` 換成以整數 `n` 起始的固定序列（與擺設墓碑用的同一個產生器）。引擎所有的亂數都經過 `Math.random`（`rand`、`randi`、`pick`、暴擊、範圍傷害的 ±10%、出怪、掉寶、粒子），所以都跟著固定。**換掉的是整頁的 `Math.random`**，同一頁的其他程式庫與擴充腳本也會拿到這個序列。再呼叫 `EG.seed(n)` 會從頭開始同一個序列 |
 | `EG.seed(null)` | 換回頁面原本的亂數 |
-| `EG.visualRandom(on)` | `true`＝畫面專用的亂數：每格的畫面更新（`visuals`）、粒子 `emit`（含粒子密度「低」「中」決定發不發的那一次）、`explode`、`zapBurst`、`bolt`（電弧折線）、`fireballVisual`、`fireTrail` 改抽另一個固定序列，**不碰遊戲用的 `Math.random`**：粒子密度、畫質、演出多寡怎麼調，同一個 `seed` 的戰鬥（擊倒、傷害、暴擊、出怪、掉寶）都一樣。`EG.seed(n)` 也會重設這個序列（從 `n` 推出另一個起點）。預設 `false`（照舊：粒子也抽遊戲的亂數，示範版的序列不變）；不給參數＝只讀目前的狀態。內容包也可以設 `CONTENT.render.visualRandom: true`，載入時就打開 |
+| `EG.visualRandom(on)` | `true`＝畫面專用的亂數：每格的畫面更新（`visuals`）、粒子 `emit`（含粒子密度「低」「中」決定發不發的那一次）、`explode`、`zapBurst`、`bolt`（電弧折線）、`fireballVisual`、`fireTrail`、`emitHot`（地形冒的火星、蒸氣、電弧）改抽另一個固定序列，**不碰遊戲用的 `Math.random`**：粒子密度、畫質、演出多寡怎麼調，同一個 `seed` 的戰鬥（擊倒、傷害、暴擊、出怪、掉寶）都一樣。`EG.seed(n)` 也會重設這個序列（從 `n` 推出另一個起點）。預設 `false`（照舊：粒子也抽遊戲的亂數，示範版的序列不變）；不給參數＝只讀目前的狀態。內容包也可以設 `CONTENT.render.visualRandom: true`，載入時就打開 |
 | `EG.withVisualRandom(fn)` | 呼叫 `fn()`，期間 `Math.random` 是畫面專用的序列（不管 `visualRandom` 開沒開），回傳 `fn` 的回傳值。擴充腳本自己畫特效（呼叫引擎的粒子、電弧）時包在這裡面，就不會抽走遊戲的亂數 |
-| `EG.clearEffects()` | 清掉所有進行中的特效：粒子、浮字、投射物（火球、雷球）、星墜與落地的石塊、燃燒的地面（含焦痕）、血環、首領衝擊波，以及**所有排定中的計時器**（還沒落下的星墜、還沒跳的鏈雷都在裡面；故事流程的計時器也會被清掉，所以別在故事轉場中呼叫）。另外把環境、地形、塔火的發射計時歸零，同一個亂數序列才會產生同樣多的粒子、抽同樣多次亂數。怪物、掉落物、地形格子、墓碑等擺設**不動**（要整個重來用引擎的 `clearWorld()`） |
+| `EG.clearEffects()` | 清掉所有進行中的特效：粒子、浮字、投射物（火球、雷球）、星墜與落地的石塊、燃燒的地面（含焦痕）、血環、首領衝擊波，以及**所有排定中的計時器**（還沒落下的星墜、還沒跳的鏈雷都在裡面；故事流程的計時器也會被清掉，所以別在故事轉場中呼叫）。另外把環境、地形、塔火的發射計時歸零，同一個亂數序列才會產生同樣多的粒子、抽同樣多次亂數。怪物、掉落物、地形格子、墓碑等擺設**不動**（要整個重來用引擎的 `clearWorld()`）。被清掉的投射物、星墜、燃燒地面、血環（含血光）都標成 `dead`，各發一次結束事件，`why` 是 `clear` |
 
 同樣的初始狀態、同一個 `seed`、先 `clearEffects()`，再照同一份腳本推進遊戲（例如每格 `logic(1/60)`），造成的每一次傷害與總傷害都一樣（`tests/unit.spec.js` 的 `EG.seed + EG.clearEffects` 測試跑兩次比對）。用畫面自己的迴圈跑時，每格的時間長短不固定，結果不保證相同。
 
@@ -683,7 +683,10 @@ addEventListener('pointerdown', () => { const bus = EG.musicBus(); if (bus && !w
 | `sceneEnter`／`sceneLeave` | 場景的 `name` | 進入場景（新場地已鋪好、主角已在 `spawn`）／離開場景（原場地已放回、主角已在 `back`）；見「換場景」 |
 | `dialogEnd` | 對白代號 | 一段對白結束（播完、按「略過」或回標題）：對白框已關、遊戲已恢復，對白結束後要接的流程（例如首領登場）執行之前 |
 | `projSpawn` | `{ proj, kind, cast }` | 一顆火球或雷球出生（已放進 `projs`）。`proj` 是投射物物件本身（有 `pos`、`vel`、`life`、`dead`），`kind` 是 `'fire'`／`'bolt'`，`cast` 是那次施法的紀錄 `{ id, n, mul }`（沒有時 `null`）。`kit/spellkit.js` 之後把它移到自己的清單帶著飛，也是同一顆、不會再報一次 |
-| `projEnd` | `{ proj, kind, cast, why, x, z }` | 同一顆投射物消失，只報一次：`why` 是 `hit`（碰到怪）、`expire`（飛完）、`wall`（出了場地）、`detonate`（`kit/spellkit.js` 帶著飛的那顆引爆）或 `clear`（`EG.clearEffects`、新的一局）；`x`／`z` 是消失的位置。要追蹤場上的投射物時聽這兩個事件，不必包 `projs.push` 或改寫 `dead` |
+| `projEnd` | `{ proj, kind, cast, why, x, z }` | 同一顆投射物消失，只報一次：`why` 是 `hit`（碰到怪）、`expire`（飛完）、`wall`（出了場地）、`detonate`（`kit/spellkit.js` 帶著飛的那顆引爆）或 `clear`（`EG.clearEffects`、`clearWorld`：重來、新的一局、回標題）；`x`／`z` 是消失的位置。要追蹤場上的投射物時聽這兩個事件，不必包 `projs.push` 或改寫 `dead` |
+| `meteorSpawn`、`meteorEnd` | `{ meteor, cast, x, z }`，`End` 多 `why` | 一顆星墜出現在天上、消失。`x`／`z` 是落點（兩個事件都是）；`why` 是 `land`（落地，在爆炸與傷害之前發）或 `clear`。還在排定、沒出現的那幾顆不報 |
+| `burnSpawn`、`burnEnd` | `{ burn, cast, x, z }`，`End` 多 `why` | 一塊燃燒地面開始、結束。`burn` 有 `r`（半徑）與 `life`（秒）；`why` 是 `expire`（燒完）或 `clear` |
+| `riteSpawn`、`riteEnd` | `{ rite, cast, x, z }`，`End` 多 `why` | 一個血環開始、結束。`rite.bolts` 是血光（出現後才有）；`why` 是 `expire`（演完）或 `clear`，`clear` 時血光也都標成 `dead` |
 | `enemyAttack` | `{ enemy, type }` | 怪物碰到主角、出手打下去的那一刻（傷害照舊由 `hurtPlayer` 算）；像素圖模組用它播 `pose:attack` |
 | `pickup` | `{ x, z, item }` | 走過掉落物、撿進行囊（撿取音效同一刻）；像素圖模組用它播 `fx.pickup` |
 
