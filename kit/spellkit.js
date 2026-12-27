@@ -25,7 +25,7 @@
   const VOLT = ['water', 'recharge', 'blood', 'steam', 'mud', 'fence', 'fenceRange', 'fenceReach', 'fenceDps'];
   const TONE = ['freq', 'rise', 'max', 'sweep', 'dur', 'wave', 'vol', 'fade'];
 
-  // ---------------------------------------------------------------- validation (wrong types switch the whole module off; unknown keys only warn)
+  // --- validation (wrong types switch the whole module off; unknown keys only warn)
   function validate(v) {
     const bad = [], C = 'CONTENT.spellkit', W = (w, m) => bad.push(w + ' 要是' + m);
     const keys = (o, known, w) => { for (const k of Object.keys(o)) if (!known.includes(k)) warn(w + '.' + k + ' 不是可用的欄位，略過'); };
@@ -62,11 +62,11 @@
   const has = (n) => !!(EG_EV[n] && EG_EV[n].length);
   const wrap = (name, make) => { const f0 = W[name]; const f = make(f0); Object.assign(f, f0); W[name] = f; state.wraps.push(name); return f0; };
 
-  // ---------------------------------------------------------------- events
+  // --- events
   for (const n of ['spell', 'status', 'terrainHit', 'terrainChange']) { if (!EG_EVENTS.includes(n)) EG_EVENTS.push(n); if (!EG.events.includes(n)) EG.events.push(n); }
   const spellEv = (type, o) => { if (has('spell')) egEmit('spell', Object.assign({ type, cast: egCur }, o)); };
 
-  // ---------------------------------------------------------------- spell parameters (registered next to the engine's own; defaults keep the old behaviour)
+  // --- spell parameters (registered next to the engine's own; defaults keep the old behaviour)
   const MORE = {
     fire: { pierce: false, toAim: false, maxRange: 17, reflect: 0, seed: 0, seedRadius: 1.5, elem: 'fire', trail: '', trailWidth: 1, sweeps: 0, sweepLength: 3, sweepTime: 0.6, sweepSpread: 0.7, sweepElem: 'ember' },
     bolt: { fromSky: 0, skyRange: 16, pickRadius: 2, strikeRadius: 1.5, strikeElem: 'volt', hitElem: 'bolt', hopElem: 'bolt', path: '', pathWidth: 1, waterNet: false, arcs: true },
@@ -78,7 +78,7 @@
   for (const k of ['elem', 'hitElem', 'hopElem', 'strikeElem', 'sweepElem', 'wallElem']) EG_ENUM[k] = ELEMS.slice();
   for (const k of ['trail', 'path', 'crawlElem']) EG_ENUM[k] = ['', ...ELEMS];
 
-  // ---------------------------------------------------------------- terrain: cells that come back (ember on paving, current in blood marsh ...)
+  // --- terrain: cells that come back (ember on paving, current in blood marsh ...)
   // back: cell -> { t, tm } = what the cell returns to when its fire or current runs out (the automaton's own expiry)
   const back = new Map();
   let emberSecs = 0;   // > 0 while an action overrides the ember duration
@@ -131,7 +131,7 @@
   EG.on('sceneEnter', () => { if (!backAway) backAway = new Map(back); back.clear(); state.back = 0; });
   EG.on('sceneLeave', () => { back.clear(); if (backAway) for (const [k, v] of backAway) back.set(k, v); backAway = null; state.back = back.size; });
 
-  // ---------------------------------------------------------------- fences that carry current
+  // --- fences that carry current
   const fenceT = new Float32Array(FENCE_N), SEG = 2 * Math.PI * 44 / FENCE_N;
   let fences = props.filter((p) => p.kind === 'fence' && !p.off);   // in a scene: its own fences (idx = place in this list)
   for (const n of ['sceneEnter', 'sceneLeave']) EG.on(n, () => { fences = props.filter((p) => p.kind === 'fence' && !p.off); });
@@ -147,7 +147,7 @@
         if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < CFG.volt.fenceReach + e.radius + SEG / 2) { e.skF = (e.skF || 0) + CFG.volt.fenceDps * dt; if (e.skF >= 6 || e.skF >= e.hp) { const a = e.skF; e.skF = 0; dealDamage(e, a, 'terrain'); } } } }
     state.fence = any; if (any || fenceT2.some((v) => v > 0) || fenceGlow && fenceGlow.posts.visible) glowFence(); }
 
-  // ---------------------------------------------------------------- terrain actions (EG.terrain)
+  // --- terrain actions (EG.terrain)
   const V = (x, z) => new V3(x, 0, z);
   const withSecs = (secs, fn) => { const s0 = emberSecs; if (num(secs) && secs > 0) emberSecs = secs; try { return fn(); } finally { emberSecs = s0; } };
   function cells(list, el, secs) { withSecs(secs, () => { for (const i of list) applyEl(i, el); }); return list.length; }
@@ -182,7 +182,7 @@
     const c = fx === 'light' ? [1, 1, 0.9] : fx === 'blood' ? [1, 0.15, 0.22] : [1, 0.8, 0.6];
     ADD.emit({ x: x + rand(-0.3, 0.3), y: 0.2, z: z + rand(-0.3, 0.3), vx: rand(-0.3, 0.3), vy: rand(0.8, 1.8), vz: rand(-0.3, 0.3), kind: fx === 'fire' ? 0 : 3, fm: fx === 'fire' ? 0 : 2, frame: 0, fps: 24, life: rand(0.35, 0.6), s0: fx === 'fire' ? rand(0.5, 0.8) : 0.3, s1: 0.1, r: c[0], g: c[1], b: c[2], a0: 0.95, a1: 0 }); }
 
-  // ---------------------------------------------------------------- monster states: root (cannot move), stun (cannot attack), ground (a floating monster walks: ground terrain and falling props hurt it)
+  // --- monster states: root (cannot move), stun (cannot attack), ground (a floating monster walks: ground terrain and falling props hurt it)
   const grounded = (e) => !!(e.sk && e.sk.ground > 0 && e.T.float && e.type !== 'lord');
   function status(e, kind, secs) {
     if (!e || !e.alive || !STATES.includes(kind) || !(num(secs) && secs >= 0)) { egW('status: needs a living monster, root/stun/ground and seconds'); return false; }
@@ -209,7 +209,7 @@
     return r;
   });
 
-  // ---------------------------------------------------------------- terrain assist: monsters that took terrain damage and were then finished by a spell (terrain kills keep their meaning)
+  // --- terrain assist: monsters that took terrain damage and were then finished by a spell (terrain kills keep their meaning)
   wrap('dealDamage', (f0) => function (e, amt, kind) {
     const was = e && e.alive; if (was && isTerrainKind(kind)) e.skTerr = 1;
     const r = f0.apply(this, arguments);
@@ -226,17 +226,17 @@
     return r;
   });
 
-  // ---------------------------------------------------------------- chain tone (the rising tone of "terrain chain ×N")
+  // --- chain tone (the rising tone of "terrain chain ×N")
   if (S0.chainTone === false) W.egChainTone = function () {};
   else if (isObj(S0.chainTone)) { const o = Object.assign({ freq: 440, rise: 1.06, max: 20, sweep: 1.5, dur: 0.14, wave: 'triangle', vol: 0.12, fade: 1 }, S0.chainTone);
     W.egChainTone = function (n) { const f = o.freq * Math.pow(o.rise, Math.min(n, o.max)); tone(f, f * o.sweep, o.dur, o.wave, o.vol * Math.pow(o.fade, Math.max(0, n - 2))); }; }
 
-  // ---------------------------------------------------------------- the aim point of the cast being released (projectiles only get origin and direction)
+  // --- the aim point of the cast being released (projectiles only get origin and direction)
   let aim = null;
   wrap('releaseCast', (f0) => function (c) { aim = c && c.target ? c.target.clone() : null; try { return f0.apply(this, arguments); } finally { aim = null; } });
   const toArena = (q) => egBound(q, 0);   // the arena edge (a scene's edge while one is entered)
 
-  // ---------------------------------------------------------------- fireballs and orbs that need more than the engine's flight (kept apart from projs)
+  // --- fireballs and orbs that need more than the engine's flight (kept apart from projs)
   const skProjs = [], MIRROR = (t) => t === TER.WATER || t === TER.SHOCK || t === TER.OBSID;
   const fireSpecial = (F) => F.pierce || F.toAim || F.reflect > 0 || F.seed > 0 || F.trail !== '' || F.elem !== 'fire' || F.sweeps > 0;
   const adopt = (p, o) => { const i = projs.lastIndexOf(p); if (i >= 0) projs.splice(i, 1); p.sk = Object.assign({ passed: new Set(), seen: new Set(), cell: cellOf(p.pos.x, p.pos.z) }, o); skProjs.push(p); state.special = skProjs.length; return p; };
@@ -291,7 +291,7 @@
   }
   wrap('updateProjs', (f0) => function (dt) { f0.apply(this, arguments); updSk(dt); });
 
-  // ---------------------------------------------------------------- bolts: from the sky, hops along water, a path on the ground
+  // --- bolts: from the sky, hops along water, a path on the ground
   const strikes = [];
   function skyStrike(B) {
     let q = aim ? aim.clone() : V(player.pos.x + Math.sin(player.face) * 6, player.pos.z + Math.cos(player.face) * 6);
@@ -334,7 +334,7 @@
     if (B.hopDelay > 0) after(B.hopDelay, go); else go();
   });
 
-  // ---------------------------------------------------------------- meteors: line and ring, current, quench, plough, arcs between drops, a 'land' event per drop
+  // --- meteors: line and ring, current, quench, plough, arcs between drops, a 'land' event per drop
   wrap('castMeteor', (f0) => function (T0) {
     const M = spellP('meteor'), up = tierOf('meteor');
     if (egCur) Object.assign(egCur, { skAim: T0.clone(), skDrops: up ? M.drops : 1, skLanded: 0, skFirst: null, skPrev: null });
@@ -370,7 +370,7 @@
     const e = toArena(V(b.x + dx / d * (len + 1), b.z + dz / d * (len + 1)));
     for (const i of pathCells([[b.x + dx / d, b.z + dz / d], [e.x, e.z]], 1)) { const t = TT[i]; if (t === TER.WISP) queueBoom(i); else if (isGround(t) || t === TER.PAVE) setT(i, TER.CRATER); } }
 
-  // ---------------------------------------------------------------- blood rites: a wall of fire on the circle, one target for every bolt, bolts that crawl on the ground, another element where they land
+  // --- blood rites: a wall of fire on the circle, one target for every bolt, bolts that crawl on the ground, another element where they land
   wrap('startBlood', (f0) => function () {
     const r = f0.apply(this, arguments), o = rites[rites.length - 1], R = spellP('blood'); if (!o) return r;
     o.skAim = player.cast && player.cast.target ? player.cast.target.clone() : null;
@@ -416,11 +416,11 @@
             terrainBlast(new V3(b.pos.x, 0, b.pos.z), 1.2, X ? X.elem : 'blood');
             if (b.target && b.target.alive) dealDamage(b.target, R.damage * spellMul(), 'blood', 'blood'); else aoe(b.pos, 1.3, 18 * spellMul(), 'blood', 0, 'blood');
             spellEv('land', { spell: 'blood', x: b.pos.x, z: b.pos.z, target: b.target && b.target.alive ? b.target : null }); egCur = null; } } }
-      if (ts > 2.45 * q && o.bolts.every((b) => b.dead)) { o.dead = true; scene.remove(o.mesh); egFree(o.mesh); rites.splice(i, 1); } }
+      if (ts > 2.45 * q && o.bolts.every((b) => b.dead)) { o.dead = true; scene.remove(o.mesh); egFree(o.mesh); rites.splice(i, 1); egOb('rite', o, 'expire'); } }
   }
   wrap('updateRites', (f0) => function (dt) { if (rites.some((o) => o.sk)) return updRites(dt); return f0.apply(this, arguments); });
 
-  // ---------------------------------------------------------------- self-glow for props (EG.glow): an additive copy over the prop (3D or pixel sprite), fences per segment
+  // --- self-glow for props (EG.glow): an additive copy over the prop (3D or pixel sprite), fences per segment
   const glows = new Map(); let fenceGlow = null;
   const colOf = (c) => new T.Color(typeof c === 'string' || num(c) ? c : 0xffffff);
   function glow(p, o = {}) {
@@ -464,7 +464,7 @@
     const a = new V3(p.x, rand(0.3, 1.4), p.z); bolt(a, a.clone().add(new V3(rand(-0.5, 0.5), rand(-0.3, 0.3), rand(-0.5, 0.5))), 0.1, 0.08, false); }); }
   const fenceSparkAcc = {};
 
-  // ---------------------------------------------------------------- skill bar: names, icons and the small label under each spell
+  // --- skill bar: names, icons and the small label under each spell
   const skills = {}, base = {};
   function setSkill(id, o) {
     if (!SKILLS.includes(id) || !isObj(o)) { egW('setSkill: unknown spell or not an object: ' + id); return false; }
@@ -483,7 +483,7 @@
   function labels() { for (const id of SKILLS) { const L = skills[id] && skills[id].label; if (typeof L !== 'string') continue; const m = document.querySelector('.sk[data-s="' + id + '"] .m'); if (m) m.textContent = L; } }
   wrap('refreshSkillLabels', (f0) => function () { const r = f0.apply(this, arguments); labels(); return r; });
 
-  // ---------------------------------------------------------------- per-frame work and clean-up
+  // --- per-frame work and clean-up
   function tick(dt) { try { tickStates(dt); tickSweeps(dt); tickStrikes(dt); tickFence(dt); fenceSparks(dt); tickGlows(dt); } catch (e) { state.err = 'frame: ' + (e && e.message); } }
   wrap('updateTerrain', (f0) => function (dt) { const r = f0.apply(this, arguments); tick(dt); return r; });
   function clearAll() {
@@ -495,7 +495,7 @@
     state.special = state.sweeps = state.strikes = state.glows = state.fence = 0; }
   const ce = EG.clearEffects; EG.clearEffects = function () { const r = ce.apply(EG, arguments); clearAll(); return r; }; Object.assign(EG.clearEffects, ce);
 
-  // ---------------------------------------------------------------- the extension-script interface
+  // --- the extension-script interface
   const cellInfo = (x, z) => { const i = cellOf(x, z); return i < 0 ? null : { cell: i, type: TNAME[TT[i]], timer: TM[i], returnsTo: back.has(i) ? TNAME[back.get(i).t] : null }; };
   const elOk = (el, w) => { if (ELEMS.includes(el)) return true; egW(w + ': unknown element ' + el + ' (' + ELEMS.join(', ') + ')'); return false; };
   EG.terrain = {

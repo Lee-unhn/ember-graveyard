@@ -29,7 +29,7 @@ export const FIELD_MUTATIONS = [
   ["if (C.face === 'turn') m.rotateOnAxis(Z, f.ang);", '', 'set'],                                                                            // never turned
   ['f.flip = dx < 0; f.ang = Math.atan2(dy, dx);', 'f.flip = dx < 0; f.ang = Math.atan2(dx, dy);', 'set'],                                 // turned the wrong way
   // 15. the screen's own random numbers
-  ["for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail'])window[n]=egVis(window[n]);", '', 'demo'],     // only emit is covered
+  ['window[n]=egVis(window[n]);', ';', 'demo'],     // only emit is covered
   ['PSys.prototype.emit=egVis(PSys.prototype.emit);', '', 'demo'],                                                                         // the density check draws game numbers
   ['if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;', '', 'set'],                                                                // the field is ignored
   ['const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}', 'return f.apply(this,arguments)', 'demo'],   // nothing is swapped
@@ -74,8 +74,26 @@ export const FIELD_MUTATIONS = [
   ['R = px / 2, K = BD.halo || 4;', 'R = px / 2, K = 4;', 'look'],                                                                          // the halo keeps 4 steps
   ["unit(v.bands.dither, w + '.dither');", '', 'look'],                                                                                     // dither 2 accepted
   // 8. ground.edges
-  ['paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y);', 'paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N);', 'set'],   // hard square sides
+  ['paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); fadeTile(i, x, y); paintEdge(i, x, y);', 'paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); fadeTile(i, x, y);', 'set'],   // hard square sides
   ['for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN])', 'for (const j of [i])', 'set'],              // neighbours keep stale sides
   ['if (th >= .5 * (1 - (d + .5) / w)) continue;', 'if (th >= .5) continue;', 'set'],                                                      // no fall-off: the whole strip dithers evenly
   ['const th = mk < 0 ? (BAYER', 'const th = true ? (BAYER', 'set'],                                                                       // the mask is ignored
+  // follow-ups to the fields above (DEVLOG section 9): glow fade on pixel tiles and CONTENT.look, emitHot, clearWorld and rite bolts, meteor / burn / rite events, EG.fx ground, bloom hue
+  ['const k = G.lv[i], n = G.S * 4, b = G.tmp; if (k === 1) return;', 'const k = G.lv[i], n = G.S * 4, b = G.tmp; return;', 'set'],              // the new tile shows at once
+  ['src0.push(c < 0 || G.lv[j] === 1 || G.old[j] < 0 ? -1 : off(G.old[j], j));', 'src0.push(-1);', 'set'],                                   // the neighbours' sides jump
+  ['if (!k) { old[i] = shown[i]; continue; }', '', 'set'],                                                                                       // the tile shown before is never kept
+  ['- was[c]) * Math.min(1, g);', '- was[c]);', 'look'],                                                                                        // CONTENT.look's tint and glow jump
+  ['&& g < 2 ? egGF.max : 1)', '&& g < 2 ? 1 : 1)', 'look'],                                                                                  // the look glow ignores max
+  ["'fireTrail','emitHot'])", "'fireTrail'])", 'demo'],                                                                            // hot ground draws game numbers
+  ['booms.length=hot.length=emitHot.acc=0;', 'booms.length=hot.length=0;', 'demo'],                                                            // the leftover fraction survives a reset
+  ['for(const b of o.bolts)b.dead=true;r(o.mesh,1)', 'r(o.mesh,1)', 'demo'],                                                                   // blood bolts of a cleared rite stay alive
+  ["player.alive=true;player.hp=player.maxhp;player.cast=null;", "projs.length=0;player.alive=true;player.hp=player.maxhp;player.cast=null;", 'demo'],   // clearWorld drops projectiles without a projEnd
+  ["if(n)egOb(n,o,'clear')", '', 'demo'],                                                                                                      // clearing ends nothing
+  ["m.dead=true;egOb('meteor',m,'land');", 'm.dead=true;', 'demo'],                                                                            // a landing is not reported
+  ["burns.push(b);egOb('burn',b)}", 'burns.push(b)}', 'demo'],                                                                                 // burning ground starts unseen
+  ["rites.splice(i, 1); egOb('rite', o, 'expire');", 'rites.splice(i, 1);', 'set'],                                                           // a rite run by kit/spellkit.js never ends
+  ["cast:(n==='rite'?o.k:o.c)||null", 'cast:o.c||null', 'demo'],                                                                               // a rite reports its centre as its cast
+  ['ground: o.ground === true ? FLAT : null', 'ground: null', 'set'],                                                                          // the option is ignored
+  ['if (f.ground) { qa.y = qb.y = .06; qs.set(0, -1, 0); } else camera', 'camera', 'set'],                                                     // a stretched one still faces the camera
+  ["c += egB * max( floor( egM * '", "c += max( floor( egB * '", 'look'],                                                                       // each colour stepped by itself again
 ];

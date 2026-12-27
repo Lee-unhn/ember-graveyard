@@ -304,13 +304,14 @@ window.__runFields = async (mode) => {
     S.fog = new THREE.FogExp2(0x000000, .04); const f = new THREE.Mesh(new THREE.PlaneGeometry(4, 400), m); f.rotation.x = -Math.PI / 2; f.position.set(0, -1, -200); S.add(f); cam.lookAt(0, -1, -30);
     const px = offscreen(4, 128, () => renderer.render(S, cam)); m.dispose(); f.geometry.dispose(); const col = []; for (let y = 0; y < 128; y++) col.push(px[(y * 4 + 1) * 4]); return levels(col, 1); };
   // the post-effect final pass over a black picture with a 0..1 bloom ramp, every other effect neutral
-  const bloomLevels = () => { const U = EGPost.finalMat.uniforms, keep = {}, ramp = new Uint8Array(256 * 4); for (let i = 0; i < 256; i++) ramp.set([i, i, i, 255], i * 4);
+  const bloomPx = (rgb) => { const U = EGPost.finalMat.uniforms, keep = {}, ramp = new Uint8Array(256 * 4); for (let i = 0; i < 256; i++) ramp.set([...rgb(i), 255], i * 4);
     const tex = (d, w) => { const t = new THREE.DataTexture(d, w, 1, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
     const black = tex(new Uint8Array([0, 0, 0, 255]), 1), bl = tex(ramp, 256), set = { tMain: black, tSoft: black, tBloom: bl, uBloom: 1, uTilt: 0, uSat: 1, uCon: 1, uVig: 0, uExp: 1, uCA: 0 };
     for (const k in set) { keep[k] = U[k].value; U[k].value = set[k]; } const t0 = U.uTint.value.clone(); U.uTint.value.set(1, 1, 1);
     const S = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), EGPost.finalMat); q.frustumCulled = false; S.add(q);
-    try { return levels(offscreen(256, 1, () => renderer.render(S, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)))); }
+    try { return offscreen(256, 1, () => renderer.render(S, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1))); }
     finally { for (const k in keep) U[k].value = keep[k]; U.uTint.value.copy(t0); black.dispose(); bl.dispose(); q.geometry.dispose(); } };
+  const bloomLevels = () => levels(bloomPx((i) => [i, i, i]));
   const mistLevels = () => { if (!EGMist.sheets.length) EGMist.update(); vis(1); const cv = EGMist.sheets[0].m.material.map.image; return levels(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.subarray(3), 4); };
   test('bands: without CONTENT.look the bloom, the fog and the mist stay smooth gradients', () => {
     fresh(); ok(fogLevels() > 20, 'fog: many levels (' + fogLevels() + ')'); ok(bloomLevels() > 60, 'bloom: many levels (' + bloomLevels() + ')'); ok(mistLevels() > 60, 'mist: many alpha levels');
@@ -321,6 +322,76 @@ window.__runFields = async (mode) => {
     const h = EGLook.haloTex(40).image; ok(levels(h.getContext('2d').getImageData(0, 0, 40, 40).data) <= 4, 'halo texture: 3 steps + 0');
     ok(EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { fog: 1 } })).length > 0 && EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { mist: 2.5 } })).length > 0
       && EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { dither: 2 } })).length > 0, 'bad bands refused');
+  }, 'look');
+
+  // ---------------------------------------------------------------- 16. follow-ups to the fields above (DEVLOG section 9)
+  test('glow fade: with pixel tiles a cell that starts glowing goes from the tile it showed to the new one over >= 0.3 s; its neighbours\' dithered sides too', () => {
+    const G = EGSprites.ground, S = G.S, E0 = G.edges, avg = (i) => { let s = 0; const x = i % GN * S, y = (GN - 1 - Math.floor(i / GN)) * S; for (let r = 0; r < S; r++) for (let k = 0; k < S; k++) { const o = ((y + r) * G.TS + x + k) * 4; s += G.data[o] - G.data[o + 2]; } return s / (S * S); };
+    const out = mid + 3, far = (u, a, b) => (u - a) / (b - a);   // out: a soil cell beside the 5 x 5 block (its west column shows the block's tile)
+    try { fresh(); block(TER.SOIL); vis(1); const a = avg(mid), ao = avg(out); block(TER.LAVA); vis(1); const b = avg(mid), bo = avg(out); ok(Math.abs(b - a) > 8 && Math.abs(bo - ao) > .5, 'control: the lava tile differs from soil at once, inside and on the side: ' + [a, b, ao, bo].map((v) => v.toFixed(1)).join());
+      block(TER.SOIL); vis(1); EG.reduceFlashing(true); block(TER.LAVA); const r = [], ro = []; for (let f = 0; f < 45; f++) { vis(1); r.push(far(avg(mid), a, b)); ro.push(far(avg(out), ao, bo)); }
+      for (const [n, q, tol] of [['cell', r, .05], ['side', ro, .2]]) { ok(q[0] < .1, n + ' starts at the old tile: ' + q[0].toFixed(3)); ok(q.every((x, k) => !k || x >= q[k - 1] - tol / 5), n + ' never goes back'); near(q.at(-1), 1, .001, n + ' ends at the new tile');
+        const t80 = q.findIndex((x) => x >= .8) / 60; ok(t80 >= .3 && t80 <= .4, n + ' reaches 80 % after ' + t80.toFixed(2) + ' s'); }
+      block(TER.SOIL); vis(1); eq(avg(mid), a, 'glow gone: the old tile at once'); G.edges = null; block(TER.LAVA); vis(1); eq(avg(mid), a, 'hard sides: starts at the old tile too'); vis(30); eq(avg(mid), b, 'and ends at the new one'); }
+    finally { G.edges = E0; G.shown.fill(-1); fresh(); }
+  }, 'set');
+  const cellPx = (i) => Array.from(EGLook.cellTex.image.data.subarray(((GN - 1 - Math.floor(i / GN)) * GN + i % GN) * 4).slice(0, 4));
+  test('glow fade: CONTENT.look\'s terrain tint and glow fade in the same way, to at most max; without EG.glowFade they change at once', () => {
+    fresh(); block(TER.SOIL); vis(1); const a = cellPx(mid), b = EGLook.cellOfT[TER.FIRE]; ok(a[0] < b[0] && b[3] > 200, 'soil is tinted, fire glows');
+    EG.reduceFlashing(true); block(TER.FIRE); vis(1); eq(cellPx(mid).join(), b.join(), 'glowFade off: at once'); block(TER.SOIL); vis(1);
+    try { EG.glowFade(true); block(TER.FIRE); const r = []; for (let f = 0; f < 45; f++) { vis(1); r.push(cellPx(mid)); }
+      eq(r[0].join(), a.join(), 'starts at the old cell'); near(r.at(-1)[3], b[3] * .5, 1, 'the glow ends at max 0.5'); eq(r.at(-1)[0], b[0], 'the tint ends at its own');
+      ok(r.findIndex((p) => p[3] >= b[3] * .4) / 60 >= .3 && r.findIndex((p) => p[0] >= a[0] + (b[0] - a[0]) * .8) / 60 >= .3, 'both take >= 0.3 s to 80 %');
+      EG.reduceFlashing(false); vis(1); eq(cellPx(mid).join(), b.join(), 'flashing back: full at once'); EG.reduceFlashing(true); vis(1); near(cellPx(mid)[3], b[3] * .5, 1, 'reduced again: a lit cell drops to max'); }
+    finally { EG.glowFade(false); fresh(); }
+  }, 'look');
+  test('glow fade: on the screen (pixel tiles and night look together) ground that starts to glow takes >= 0.3 s to 80 % of its brightness', () => {
+    const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, v = new THREE.Vector3();
+    const run = (reduced) => { fresh(); const cells = []; for (let x = -3; x <= 3; x++) for (let z = -5; z <= -3; z++) cells.push(cellOf(x + .5, z + .5)); for (const i of cells) setT(i, TER.SOIL); EG.reduceFlashing(reduced); vis(2);
+      const lum = () => { EGPost.render(); renderer.setRenderTarget(null); const W1 = gl.drawingBufferWidth, H1 = gl.drawingBufferHeight, px = new Uint8Array(W1 * H1 * 4); gl.readPixels(0, 0, W1, H1, gl.RGBA, gl.UNSIGNED_BYTE, px); let s = 0, n = 0;
+        for (let x = -2.4; x <= 2.5; x += .4) for (let z = -4.4; z <= -3.4; z += .25) { v.set(x, 0, z).project(camera); const o = (Math.round((v.y + 1) / 2 * H1) * W1 + Math.round((v.x + 1) / 2 * W1)) * 4; s += .2126 * px[o] + .7152 * px[o + 1] + .0722 * px[o + 2]; n++; } return s / n; };
+      const a = lum(); for (const i of cells) setT(i, TER.FIRE); const r = []; for (let f = 0; f < 32; f++) { vis(1); r.push(lum()); } return { a, r, t80: r.findIndex((x) => x >= a + (Math.max(...r) - a) * .8) / 60 * 1000, peak: Math.max(...r) }; };
+    try { EG.glowFade(true); const n = run(false), q = run(true); window.__glowScreen = { normal: n, reduced: q }; ok(n.peak - n.a > 8, 'control: the fire is brighter than the soil: ' + n.a.toFixed(1) + ' -> ' + n.peak.toFixed(1));
+      ok(q.t80 >= 300, 'reduced: 80 % after ' + q.t80.toFixed(0) + ' ms'); ok((q.r[0] - q.a) / (q.peak - q.a) < .15, 'reduced: the first frame is still dark'); }
+    finally { EG.glowFade(false); fresh(); } void W; void H;
+  }, 'look');
+  test('screen random numbers: sparks and steam from hot ground (emitHot) draw none of the game numbers; resetTerrain drops their leftover fraction', () => {
+    const was = EG.visualRandom(), draw = () => { hot.length = 0; for (const [x, t] of [[2, TER.FIRE], [4, TER.LAVA], [6, TER.STEAM], [8, TER.WISP]]) { const i = cellOf(x, 2); TT[i] = t; hot.push(i); } emitHot.acc = 0; EG.seed(77); const x = Math.random(); EG.seed(77); emitHot(1); const same = Math.random() === x; EG.seed(null); return same; };
+    try { fresh(); EG.visualRandom(false); ok(!draw(), 'control: off, they draw game numbers'); fresh(); EG.visualRandom(true); ok(draw(), 'on: the game sequence is untouched');
+      hot.length = 0; hot.push(cellOf(2, 2)); emitHot.acc = 0; emitHot(.1); near(emitHot.acc, .4, 1e-9, 'a fraction is left over'); resetTerrain(); eq(emitHot.acc, 0, 'resetTerrain drops it'); }
+    finally { EG.visualRandom(was); fresh(); }
+  });
+  test('projectile events: clearWorld (restart, new game) reports each projectile in flight once, with why clear', () => {
+    fresh(); const L = projLog(() => { releaseCast({ id: 'fire', target: V(-20, 0), k: { id: 'fire', n: 12, mul: 1 } }); releaseCast({ id: 'bolt', target: V(20, 0), k: { id: 'bolt', n: 13, mul: 1 } }); step(2); clearWorld(); clearWorld(); });
+    const sp = L.filter((x) => x[0] === 'spawn'), en = L.filter((x) => x[0] === 'end'); eq(sp.length, spellP('fire').shots + 1, 'spawned'); eq(en.length, sp.length, 'one end each'); ok(en.every((x) => x[4] === 'clear' && x[1].dead), 'why clear, and dead'); eq(projs.length, 0, 'none left');
+  });
+  const OBJ = ['meteor', 'burn', 'rite'], objLog = (fn) => { const L = [], on = OBJ.flatMap((n) => [[n + 'Spawn', (x) => L.push({ n, e: 'spawn', o: x[n], x })], [n + 'End', (x) => L.push({ n, e: 'end', o: x[n], x })]]);
+    for (const [n, f] of on) EG.on(n, f); try { fn(); } finally { for (const [n, f] of on) EG.off(n, f); } return L; };
+  const ends = (L, n) => L.filter((x) => x.n === n && x.e === 'end').map((x) => x.x.why).join(), paired = (L) => L.filter((x) => x.e === 'spawn').every((s) => L.filter((x) => x.e === 'end' && x.o === s.o).length === 1);
+  test('meteor, burn and rite events: each reports one spawn and one end (land, expire) with its cast record and place', () => {
+    fresh(); let L = objLog(() => { egCur = { id: 'meteor', n: 21, mul: 1 }; dropMeteor(V(5, -6), 1, 0); egCur = null; step(330); });
+    eq(L.map((x) => x.n + ':' + x.e + ':' + (x.x.why || '')).join(), 'meteor:spawn:,meteor:end:land,burn:spawn:,burn:end:expire', 'a single meteor, in order'); ok(paired(L), 'each ends once'); ok(L.every((x) => x.x.cast && x.x.cast.n === 21), 'cast record');
+    ok(L.every((x) => Math.abs(x.x.x - 5) < 1e-6 && Math.abs(x.x.z + 6) < 1e-6), 'the landing point');
+    for (const k of [0, 1]) { fresh(); if (k && window.EGSpellkit && EGSpellkit.state.on) EG.setSpellParams('blood', { focus: true });   // k 1: kit/spellkit.js runs the rite
+      L = objLog(() => { egCur = { id: 'blood', n: 22, mul: 1 }; startBlood(); egCur = null; step(220); }); EG.resetSpellParams();
+      eq(L.map((x) => x.n + ':' + x.e + ':' + (x.x.why || '')).join(), 'rite:spawn:,rite:end:expire', 'a blood rite'); ok(paired(L) && L.every((x) => x.x.cast.n === 22), 'one end, cast record'); }
+  });
+  test('meteor, burn and rite events: clearEffects and clearWorld end them with why clear, once; the blood bolts of a cleared rite are dead', () => {
+    for (const clear of [() => EG.clearEffects(), () => clearWorld()]) { fresh(); story.tier = {}; let B = [];
+      const L = objLog(() => { addBurn(V(3, 3), 2, 5); startBlood(); step(60); dropMeteor(V(-4, 4), 1, 0); step(3); B = rites[0].bolts.slice(); ok(B.length > 0 && B.some((b) => !b.dead), 'bolts circling'); clear(); clear(); });
+      for (const n of OBJ) eq(ends(L, n), 'clear', n); ok(paired(L), 'each once'); ok(B.every((b) => b.dead), 'every blood bolt is dead'); }
+  });
+  test('EG.fx ground: true lays the flipbook flat on the ground, at a point, on an object or stretched; without it nothing changes', () => {
+    fresh(); const up = new THREE.Vector3(0, 0, 1), n = (f) => up.clone().set(0, 0, 1).applyQuaternion(f.m.quaternion), a = EG.fx('custom:spark', { pos: [3, 2, -4], ground: true, scale: 2.5 }); vis(1);
+    near(n(a).y, 1, 1e-6, 'faces straight up'); eq([a.m.position.x, +a.m.position.y.toFixed(3), a.m.position.z].join(), '3,0.06,-4', 'on the ground whatever y'); a.m.geometry.computeBoundingBox(); const bb = a.m.geometry.boundingBox; near(bb.max.x - bb.min.x, 5, 1e-6, 'size x scale metres wide');
+    const o = { pos: V(1, 1), dead: false }, b = EG.fx('custom:spark', { follow: o, ground: true }); o.pos.x = 6; vis(1); ok(n(b).y > .999 && b.m.position.x === 6, 'follows its object, flat'); o.dead = true;
+    const c = EG.fx('custom:spark', { from: [0, 1, 0], to: [6, 1, 0], ground: true }), P = c.m.geometry.attributes.position, pt = [0, 1, 2, 3].map((k) => [P.getX(k), P.getY(k), P.getZ(k)]); ok(pt.every((p) => Math.abs(p[1] - .06) < 1e-6), 'stretched: all four corners on the ground'); near(Math.abs(pt[0][2] - pt[2][2]), 2, 1e-6, 'its own width across');
+    const d = EG.fx('custom:spark', { pos: [3, 2, -4] }); ok(Math.abs(d.m.quaternion.dot(camera.quaternion)) > .9999 && d.m.position.y === 2, 'control: without ground it faces the camera');
+  }, 'set');
+  test('bands: bloom steps keep the hue: a coloured ramp has the same few levels and no band changes colour', () => {
+    fresh(); const px = bloomPx((i) => [i, i * .6, i * .3]), lit = []; for (let i = 0; i < px.length; i += 4) if (px[i] > 8) lit.push([px[i], px[i + 1] / px[i], px[i + 2] / px[i]]);
+    ok(lit.length > 100, 'most of the ramp is lit'); ok(lit.every((p) => p[1] > .45 && p[1] < .75 && p[2] > .2 && p[2] < .45), 'green / red about 0.6, blue / red about 0.3 in every band: ' + JSON.stringify(lit.find((p) => !(p[1] > .45 && p[1] < .75 && p[2] > .2 && p[2] < .45))));
+    const reds = lit.map((p) => p[0]).filter((v, k, L) => !k || Math.abs(v - L[k - 1]) > 6); ok(reds.length <= 4, 'at most 4 steps: ' + reds.join());
   }, 'look');
 
   // ---------------------------------------------------------------- 5. sound routes

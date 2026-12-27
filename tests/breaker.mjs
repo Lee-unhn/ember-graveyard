@@ -70,6 +70,14 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // meteor, burning-ground and rite events, projEnd from clearWorld (DEVLOG section 9): one call into kit/core.js's egOb per line; clearWorld leaves projectiles, shock waves, timers,
+  // meteors and burning ground to EG.clearEffects, which egRun() on the same line already calls; resetTerrain drops the emission fraction
+  ["booms.length=hot.length=emitHot.acc=0;", "booms.length=0;hot.length=0;"],
+  ["loots.length=0;\n  player.alive=true;", "loots.length=0;\n  for(const p of projs)p.dead=true;projs.length=0;for(const s of shocks){scene.remove(s.mesh);egFreeMat(s.mesh)}shocks.length=0;timers.length=0;\n  player.alive=true;"],
+  ["setDark(0,true);\n  for(const id of MENUS)", "setDark(0,true);\n  for(const m of meteors){m.dead=true;scene.remove(m.mesh);egFreeMat(m.mesh);scene.remove(m.ring);egFreeMat(m.ring)}meteors.length=0;for(const b of burns){b.dead=true;scene.remove(b.decal);egFree(b.decal)}burns.length=0;\n  for(const id of MENUS)"],
+  ["meteors.push(m);egOb('meteor',m)})}", "meteors.push(m)})}"], ["m.dead=true;egOb('meteor',m,'land');egCur=m.c;", "m.dead=true;egCur=m.c;"],
+  ["burns.push(b);egOb('burn',b)}", "burns.push(b)}"], ["burns.splice(i,1);egOb('burn',b,'expire')}}}", "burns.splice(i,1)}}}"],
+  ["rites.push(o);egOb('rite',o);sfx.blood()}", "rites.push(o);sfx.blood()}"], ["rites.splice(i,1);egOb('rite',o,'expire')}}", "rites.splice(i,1)}}"],
   // a boss shock wave leaves the props a scene put away alone (DEVLOG #168); without a scene no prop is ever off
   ["for(const p of props)if(p.state==='up'&&!p.off&&(p.kind==='tomb'", "for(const p of props)if(p.state==='up'&&(p.kind==='tomb'"],
   // engine fields asked for by a downstream content pack (DEVLOG timeline #55): each line is a main line with one call into the /*H*/ helpers at the end of kit/core.js

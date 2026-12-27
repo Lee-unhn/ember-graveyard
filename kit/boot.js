@@ -38,7 +38,7 @@ setTimeout(()=>{$('#ldfill').style.width='45%';$('#ldstep').textContent='畫翻�
   },40)},30);
 $('#again').onclick=restart;
 /*H*/ // 畫面專用的亂數（kit/core.js 的 egVis）：包住只畫畫面的函式；沒開時直接呼叫原函式
-/*H*/ for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail'])window[n]=egVis(window[n]);PSys.prototype.emit=egVis(PSys.prototype.emit);
+/*H*/ for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail','emitHot'])window[n]=egVis(window[n]);PSys.prototype.emit=egVis(PSys.prototype.emit);
 /*H*/ if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;
 /*H*/ // 音效分路的引擎預設（kit/core.js 的 egSfxRoute）：撿到東西的音效走操作回饋，其餘照舊走一般音效
 /*H*/ egSfxRoute('pick','ui');

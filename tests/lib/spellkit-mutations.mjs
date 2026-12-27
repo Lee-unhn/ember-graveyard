@@ -12,7 +12,7 @@ export const SPELLKIT_MUTATIONS = [
   ['function crush(p){egCur=p.c;', 'function crush(p){', 'spellkit'],                                                                      // falling props lose the cast
   ['function breakProp(p,src){p.hp=0;p.c=egCur;', 'function breakProp(p,src){p.hp=0;', 'spellkit'],                                          // a broken tomb forgets who broke it
   ["p.t=6;p.src=null;p.c=egCur}", 'p.t=6;p.src=null}', 'spellkit'],                                                                         // a tree set on fire forgets who lit it
-  ['meteors.splice(i,1);m.dead=true;egCur=m.c;', 'meteors.splice(i,1);m.dead=true;', 'spellkit'],                                           // meteor impacts lose the cast
+  ["'land');egCur=m.c;", "'land');", 'spellkit'],                                           // meteor impacts lose the cast
   ["else aoe(hit.pos,1.6,14*spellMul(),'bolt',hit,'boltSplash')}}\n      egCur=null}", "else aoe(hit.pos,1.6,14*spellMul(),'bolt',hit,'boltSplash')}}\n      }", 'spellkit'], // the record outlives the impact
   ['function releaseCast(c){egCur=c.k;', 'function releaseCast(c){', 'spellkit'],                                                           // released spells carry no record
   ['egCur=player.cast.k;startBlood();egCur=null;', 'startBlood();', 'spellkit'],                                                            // blood rites carry no record
