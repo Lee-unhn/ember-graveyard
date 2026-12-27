@@ -61,7 +61,7 @@ $('#invClose').onclick=toggleInv;
 
 function tryCast(id,poll){if(egHeld||egEnd())return;if(!running||paused||menuOpen||!player.alive)return;
   if(!story.unlocked.has(id)){if(story.on)note(`這招還沒學會，先${EG_TERM.light}${EG_TERM.tower}`);return}
-  if(player.cast&&!poll)egQ=[id,player.cast];if(player.cast||cds[id]>0)return;
+  const c=player.cast;if(c&&!poll&&cds[id]<=c.dur-c.t)egQ=[id,c];if(c||cds[id]>0)return;
   const s=spellP(id),cs=castMul();
   ray.setFromCamera(mouse,camera);ray.ray.intersectPlane(gplane,aim);
   player.face=Math.atan2(aim.x-player.pos.x,aim.z-player.pos.z);

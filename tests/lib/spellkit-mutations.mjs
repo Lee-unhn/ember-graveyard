@@ -75,6 +75,7 @@ export const SPELLKIT_MUTATIONS = [
   ['*tm*dt;egHold(e);', '*tm*dt;', 'spellkit'],                                                                                             // it shoves from where it would have stepped
   ["egCur = p.c; spellEv('reflect'", "spellEv('reflect'", 'spellkit'],                                                                          // a bounce forgets its cast
   ["egCur=p.c;applyEl(cellOf(g.x,g.z),'bolt');egCur=null;", "applyEl(cellOf(g.x,g.z),'bolt');", 'spellkit'],                                                      // wisps lit by the arcs of an orb forget the cast
+  ['egHold(e);egHold(f)}}', 'egHold(e)}}', 'spellkit'],                                                                                  // a rooted monster is shoved onto lava
   // sprite poses
   ["s.pose && C.an['pose:' + s.pose] ? 'pose:' + s.pose :", '', 'sprites'],                                                                // poses never shown
   ['x.egPose && x.egPose.until > time ? x.egPose.name', 'x.egPose ? x.egPose.name', 'sprites'],                                             // poses never run out

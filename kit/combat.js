@@ -91,7 +91,7 @@ function updateEnemies(dt){
     const tm=terrainEffects(e,dt);if(!e.alive)continue;
     e.pos.x+=mx*e.T.speed*tm*dt;e.pos.z+=mz*e.T.speed*tm*dt;egHold(e);
     for(let j=0;j<i;j++){const f=list[j];if(!f.alive)continue;const ox=e.pos.x-f.pos.x,oz=e.pos.z-f.pos.z,od=Math.hypot(ox,oz),min=e.radius+f.radius;
-      if(od<min&&od>1e-4){const p=(min-od)*.5;e.pos.x+=ox/od*p;e.pos.z+=oz/od*p;f.pos.x-=ox/od*p;f.pos.z-=oz/od*p;egHold(e)}}
+      if(od<min&&od>1e-4){const p=(min-od)*.5;e.pos.x+=ox/od*p;e.pos.z+=oz/od*p;f.pos.x-=ox/od*p;f.pos.z-=oz/od*p;egHold(e);egHold(f)}}
     if(!e.T.float)pushOut(e.pos,e.radius);else egBound(e.pos,e.radius)
     egHold(e);const pd=Math.hypot(player.pos.x-e.pos.x,player.pos.z-e.pos.z);if(pd<e.radius+.45&&pd>1e-4){const p=e.radius+.45-pd;e.pos.x-=(player.pos.x-e.pos.x)/pd*p;e.pos.z-=(player.pos.z-e.pos.z)/pd*p}
     if(mx||mz){const ty=Math.atan2(mx,mz);let df=ty-e.rotY;df=Math.atan2(Math.sin(df),Math.cos(df));e.rotY+=df*Math.min(1,dt*10);e.g.rotation.y=e.rotY}
