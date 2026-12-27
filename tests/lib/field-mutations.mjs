@@ -29,7 +29,7 @@ export const FIELD_MUTATIONS = [
   ["if (C.face === 'turn') m.rotateOnAxis(Z, f.ang);", '', 'set'],                                                                            // never turned
   ['f.flip = dx < 0; f.ang = Math.atan2(dy, dx);', 'f.flip = dx < 0; f.ang = Math.atan2(dx, dy);', 'set'],                                 // turned the wrong way
   // 15. the screen's own random numbers
-  ["for(const n of ['visuals','explode','zapBurst','bolt','fireballVisual','fireTrail'])window[n]=egVis(window[n]);", '', 'demo'],     // only emit is covered
+  ['window[n]=egVis(window[n]);', ';', 'demo'],     // only emit is covered
   ['PSys.prototype.emit=egVis(PSys.prototype.emit);', '', 'demo'],                                                                         // the density check draws game numbers
   ['if(CONTENT.render&&CONTENT.render.visualRandom)egVRon=true;', '', 'set'],                                                                // the field is ignored
   ['const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}', 'return f.apply(this,arguments)', 'demo'],   // nothing is swapped
@@ -74,8 +74,66 @@ export const FIELD_MUTATIONS = [
   ['R = px / 2, K = BD.halo || 4;', 'R = px / 2, K = 4;', 'look'],                                                                          // the halo keeps 4 steps
   ["unit(v.bands.dither, w + '.dither');", '', 'look'],                                                                                     // dither 2 accepted
   // 8. ground.edges
-  ['paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y);', 'paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N);', 'set'],   // hard square sides
+  ['paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); fadeTile(i, x, y); paintEdge(i, x, y);', 'paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); fadeTile(i, x, y);', 'set'],   // hard square sides
   ['for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN])', 'for (const j of [i])', 'set'],              // neighbours keep stale sides
   ['if (th >= .5 * (1 - (d + .5) / w)) continue;', 'if (th >= .5) continue;', 'set'],                                                      // no fall-off: the whole strip dithers evenly
   ['const th = mk < 0 ? (BAYER', 'const th = true ? (BAYER', 'set'],                                                                       // the mask is ignored
+  // follow-ups to the fields above (DEVLOG section 9): glow fade on pixel tiles and CONTENT.look, emitHot, clearWorld and rite bolts, meteor / burn / rite events, EG.fx ground, bloom hue
+  ['const k = G.lv[i], n = G.S * 4, b = G.snap[i] || G.tmp; if (k === 1) return;', 'const k = G.lv[i], n = G.S * 4, b = G.tmp; return;', 'set'],              // the new tile shows at once
+  ['src0.push(c < 0 || G.lv[j] === 1 || G.old[j] < 0 ? -1 : off(G.old[j], j));', 'src0.push(-1);', 'set'],                                   // the neighbours' sides jump
+  ['if (!k) { if (lv[i] === 1) { old[i] = shown[i]; delete G.snap[i]; } else if (lv[i]) snapCell(i); continue; }', '', 'set'],                                                                                       // the tile shown before is never kept
+  ['- was[c]) * Math.min(1, g);', '- was[c]);', 'look'],                                                                                        // CONTENT.look's tint and glow jump
+  ['&& g < 2 ? egGF.max : 1)', '&& g < 2 ? 1 : 1)', 'look'],                                                                                  // the look glow ignores max
+  ["'fireTrail','emitHot'])", "'fireTrail'])", 'demo'],                                                                            // hot ground draws game numbers
+  ['booms.length=hot.length=emitHot.acc=0;', 'booms.length=hot.length=0;', 'demo'],                                                            // the leftover fraction survives a reset
+  ['for(const b of o.bolts)b.dead=true;r(o.mesh,1)', 'r(o.mesh,1)', 'demo'],                                                                   // blood bolts of a cleared rite stay alive
+  ["player.alive=true;player.hp=player.maxhp;player.cast=null;", "projs.length=0;player.alive=true;player.hp=player.maxhp;player.cast=null;", 'demo'],   // clearWorld drops projectiles without a projEnd
+  ["if(n)egOb(n,o,'clear')", '', 'demo'],                                                                                                      // clearing ends nothing
+  ["m.dead=true;egOb('meteor',m,'land');", 'm.dead=true;', 'demo'],                                                                            // a landing is not reported
+  ["burns.push(b);egOb('burn',b)}", 'burns.push(b)}', 'demo'],                                                                                 // burning ground starts unseen
+  ["rites.splice(i, 1); egOb('rite', o, 'expire');", 'rites.splice(i, 1);', 'set'],                                                           // a rite run by kit/spellkit.js never ends
+  ["cast:(n==='rite'?o.k:o.c)||null", 'cast:o.c||null', 'demo'],                                                                               // a rite reports its centre as its cast
+  ['ground: o.ground === true ? FLAT : null', 'ground: null', 'set'],                                                                          // the option is ignored
+  ['if (f.ground) { qa.y = qb.y = .06;', 'if (false) { qa.y = qb.y = .06;', 'set'],                                                     // a stretched one still faces the camera
+  ["c += egB * max( floor( egM * '", "c += max( floor( egB * '", 'look'],                                                                       // each colour stepped by itself again
+  // screens that must not overlap, Tab, numbers carried over (DEVLOG section 10)
+  ['egSafe=()=>/^(dialog|', 'egSafe=()=>/^(', 'demo'],                                                                                      // a lit tower does not protect
+  ['outro|end)$/.test(', 'end)$/.test(', 'demo'],                                                                                     // nor does a fallen boss
+  ['egSafe=()=>/^(', 'egSafe=()=>egSafe.s=egSafe.s||/^(', 'demo'],   // the protection never ends
+  ['s.t+=egSafe()?9:dt;', 's.t+=dt;', 'demo'],                                                                                             // the shock wave outlives the boss
+  ['&&!e.flags.dark&&player.alive){', '&&!e.flags.dark){', 'demo'],                                                                         // half-health words over the death screen
+  ['after(2.8,()=>player.alive&&playDialog(', 'after(2.8,()=>playDialog(', 'demo'],                                                         // the words after the fall over the death screen
+  ['if(dlg){dlg.then=null;endDialog()}egNext=null;', 'egNext=null;', 'demo'],                                                 // an open dialogue is carried into the retry
+  ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){", 'demo'],                                                                         // Tab opens the bag behind every screen
+  ['pickups=0;wave=1;', 'pickups=0;', 'demo'],                                                                                              // story monsters hit as hard as the last free-play wave
+  ['tk=story.tk||0;', 'tk=terrainKills;', 'demo'],                                                                                          // the ending forgets the terrain kills before a retry
+  // small states that outlived their moment (DEVLOG section 11)
+  ['dir=egDir(c);', 'dir=new V3(c.target.x-h.x,0,c.target.z-h.z).normalize();', 'demo'],                                                    // a click at the feet sends the spell backwards
+  ['return d.lengthSq()<1?d.set(Math.sin(player.face),0,Math.cos(player.face)):d.normalize()', 'return d.normalize()', 'demo'],              // a click on the mage gives no direction
+  ['if(e.flash>0&&(e.flash-=dt)<=0)for(const m of e.mats)m.emissive.copy(m.userData.e0);', '', 'demo'],                                       // the hit flash lasts the whole death
+  ['egLava(dt);if(player.alive&&!egEnd()){', "if(player.alive&&!egEnd()){if(lmb)tryCast('fire',1);egLava(dt);", 'demo'],                     // burnt to death, the mage still casts and heals
+  ['if(egHeld)egNext=t;else t()', 't()', 'demo'],                                                                                             // the next step runs behind a held screen
+  ["egNext=null;$('#vig')", "$('#vig')", 'demo'],                                                                      // the waiting step survives a retry
+  ["$('#vig').style.boxShadow='';for(", 'for(', 'demo'],                                                                                      // the red rim survives a retry
+  ["}else $('#chainTag').hidden=true}", '}}', 'demo'],                                                                                       // the tag of a broken chain stays
+  ["if(s)startStory(s.act,true);else{", "if(1)startStory(s?s.act:0,!!s);else{", 'demo'],                                                     // continue without a save starts over
+  ['&&egSetOk(k,s[k]))', ')', 'demo'],                                                                                                       // any number is a volume
+  // found by a review of sections 9 and 10 (DEVLOG section 12)
+  ['||dlg||egSafe())return;', '||egSafe())return;', 'demo'],                                                                                 // killed in the frame the half-health words open
+  ["if(egSafe())player.tacc=0;else if(k&&", 'if(k&&', 'demo'],                                                                              // lava burn saved up while nothing hurts
+  ["if(o.alive){o.lastKind='';killEnemy(o)}", 'if(o.alive)killEnemy(o);', 'demo'],                                                            // minions swept away count as terrain kills
+  ['egGL.includes(j)||egGL.push(j)', 'egGL.push(j)', 'set'],                                                                                // a cell that changes again fades twice as fast
+  ['b = G.snap[i] = new Uint8Array(n * S)', 'b = new Uint8Array(n * S); G.old[i] = G.shown[i]; const o1 = 0', 'set'],                                                   // and jumps to the full tile it was fading to
+  ['z = f < 1 && G.snap[nb[q]]', 'z = null', 'set'],                                                                                       // so do the sides on its neighbours
+  ['qs.set(0, 1, 0);', 'qs.set(0, -1, 0);', 'set'],                                                                                    // a strip on the ground lies upside down
+  // rock, terrain and the chain tag (DEVLOG section 13)
+  ['if(c&&c.solid){let m=1e9', 'if(0){let m=1e9', 'demo'],                                                                                 // rock that hardens around someone keeps them
+  ['m=Math.min(1,.5/m);p.x+=X*m', 'm=Math.min(1,.2/m);p.x+=X*m', 'demo'],                                                                  // out more slowly than they walk in
+  ['else{p.x+=1e-6;p.z+=1e-6}', '', 'demo'],                                                                                               // nobody on the edge of a tile is pushed
+  ['if(e.tacc>=12||e.tacc>=e.hp){', 'if(e.tacc>=12){', 'demo'],                                                                            // a boss at 5 health walks out of the fire
+  ['time-chainT>1.2', 'time-chainT>1.4', 'demo'],                                                                                          // the tag outlives the chain
+  // keyboard and touch (DEVLOG section 13)
+  ['if(dlg||r||egPlay())e.preventDefault();', 'e.preventDefault();', 'demo'],                                                              // Space toggles no check box
+  ["  addEventListener('blur', joyEnd);", '', 'demo'],                                                                                      // the stick waits for a finger that is gone
+  ["if (s === 'fire') lmb = true; tryCast(s);", "if (s === 'fire') lmb = true; else tryCast(s);", 'demo'],                                 // a short tap on the fireball is lost
 ];

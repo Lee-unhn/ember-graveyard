@@ -10,7 +10,7 @@ export const LOOK_MUTATIONS = [
   ['( egBayer( gl_FragCoord.xy ) - 0.5 ) * uLookW', '0.0 * uLookW'],                                                    // no dither between steps
   ["mat.customProgramCacheKey = () => 'egLook:' + name + (cells ? ':cell' : '');", ''],                                // terrain and ground share one program (no cell tint)
   ['const k = ((GN - 1 - Math.floor(i / GN)) * GN + (i % GN)) * 4;', 'const k = i * 4;'],                              // cell texture mirrored
-  ['if (seen[i] === t) continue;', ''],                                                                                 // the whole cell texture re-sent every frame
+  ['if (seen[i] === t && lvl[i] === g) continue;', ''],                                                                                 // the whole cell texture re-sent every frame
   ['* egCell.a * uLookCell * egL * egL * 1.6;', '* egCell.a * uLookCell * egL * egL * 0.0;'],                           // tiles never glow
   ['if (outer) ground.material.color.setRGB', 'if (0) ground.material.color.setRGB'],                                   // the ground beyond the fence untinted
   ['mat.emissiveMap = mat.map; mat.needsUpdate = true; mat.userData.egLookTuned = true;', 'mat.needsUpdate = true; mat.userData.egLookTuned = true;'], // fill light lights the whole quad

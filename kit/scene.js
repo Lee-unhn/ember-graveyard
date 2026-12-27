@@ -98,6 +98,7 @@ function egSceneLeave(stay){if(!egSc)return false;const S=egSc,M=S.main;
   props.forEach((p,k)=>{p.off=false;if(p.g&&M.props[k]!==null)p.g.visible=M.props[k]});
   fencePosts.visible=fenceRails.visible=M.fence;decoG.visible=M.deco;
   TOWERS.forEach((T,k)=>{const o=M.towers[k];T.off=false;T.beam.parent.visible=o.g;T.beam.visible=o.beam;T.light.intensity=o.light});
+  for(const L of loots.splice(0)){scene.remove(L.g);egFreeMat(L.g);L.el.remove()}   // 場景裡新掉的不帶出去
   for(const L of M.loots){L.g.visible=true;L.el.style.display='';loots.push(L)}
   egSc=null;if(!stay){player.pos.set(S.back.x,0,S.back.z);camSnap=true}
   egEmit('sceneLeave',S.name);return true}

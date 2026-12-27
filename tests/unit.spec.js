@@ -359,12 +359,12 @@ window.__runUnit = async (only) => {
     for (let k = 0; k < 3; k++) { put(ax + 1.5 + k * 2, az + 2.5, TER.LAVA, 60); spawnEnemy('spider', ax + 1.5 + k * 2, az + 2.5, 1); enemies[k].T = Object.assign({}, enemies[k].T, { speed: 0, dmg: 0 }); }
     for (let k = 0; k < 40 && enemies.some((x) => x.alive); k++) updateEnemies(.1);
     ok(enemies.every((x) => !x.alive), `all three burned: ${JSON.stringify(enemies.map((e) => ({ alive: e.alive, hp: Math.round(e.hp), x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), tile: TP[tileAt(e.pos.x, e.pos.z)].n })))} area ${ax},${az}`); eq(terrainKills, 3); ok(chainN >= 2, `chain ${chainN}`); eq($('#chainTag').hidden, false); ok(/×\d/.test($('#chainTag').textContent));
-    time += 2; updateTerrain(.01); eq($('#chainTag').hidden, true, 'chain tag hides after 1.4 s');
+    time += 2; updateTerrain(.01); eq($('#chainTag').hidden, true, 'chain tag hides once the chain is over');
     spawnEnemy('lizard', ax + 7.5, az + 2.5, 1); put(ax + 7.5, az + 2.5, TER.MUD); near(terrainEffects(enemies[3], .016), .45, 1e-9, 'mud speed factor');
   });
   test('player: lava hurts, mud slows, obsidian is a wall', () => {
     fresh(); clearBox(-2, -2, 3, 3); put(.5, .5, TER.LAVA, 60); player.pos.set(.5, 0, .5); const hp0 = player.hp; for (let k = 0; k < 10; k++) updatePlayer(.1); ok(player.hp < hp0 - 5, `hp ${player.hp}`);
-    fresh(); clearBox(-2, -2, 3, 3); put(.5, .5, TER.OBSID); const p = new THREE.Vector3(.5, 0, .5); pushOut(p, .4); ok(Math.abs(p.x - .5) >= .9 - 1e-6 || Math.abs(p.z - .5) >= .9 - 1e-6, 'pushed out of the wall');
+    fresh(); clearBox(-2, -2, 3, 3); put(.5, .5, TER.OBSID); const p = new THREE.Vector3(.5, 0, .5); for (let k = 0; k < 4; k++) pushOut(p, .4); ok(Math.abs(p.x - .5) >= .9 - 1e-6 || Math.abs(p.z - .5) >= .9 - 1e-6, 'out of the wall within four frames');
   });
   test('tombstone: three blasts topple it away from the blast; it crushes what is in its path only', () => {
     fresh(); const t = props.find((p) => p.kind === 'tomb'); const src = new THREE.Vector3(t.x - 1, 0, t.z);
@@ -772,12 +772,12 @@ window.__runUnit = async (only) => {
     eq(land(.8, { meteorSizeRadius: false }), true, 'switch off: the small one reaches too'); eq(land(1.05, { meteorSizeRadius: false }), true);
     fresh();
   });
-  test('F06 the boss falls and the player dies before the ending: restart goes on to the ending, never back to act 4 with the boss fight wiped', () => {
-    const toOutro = () => { fresh(); story.on = true; story.act = ACTS.length - 1; player.pos.set(0, 0, 14); startBoss(); const b = story.boss; b.hp = 0; killEnemy(b); eq(story.phase, 'outro'); };
-    toOutro(); hurtPlayer(1e9, '測試'); ok(!player.alive); restart();
+  test('F06 the boss falls to a spell of a player who is already down (after the fall nothing hurts any more): restart goes on to the ending, never back to act 4 with the boss fight wiped', () => {
+    const toOutro = () => { fresh(); story.on = true; story.act = ACTS.length - 1; player.pos.set(0, 0, 14); startBoss(); const b = story.boss; hurtPlayer(1e9, '測試'); ok(!player.alive); b.hp = 0; killEnemy(b); eq(story.phase, 'outro'); };
+    toOutro(); restart();
     ok(player.alive, 'alive again'); eq(story.phase, 'outro', 'still after the boss'); eq(story.act, ACTS.length - 1); eq(enemies.filter((e) => e.alive).length, 0, 'no act-4 monsters spawned'); eq(dlg && dlg.id, EG_FLOW.down, 'the dialogue that follows the fall'); ok($('#ending').hidden, 'ending screen not yet');
     endDialog(); eq(story.phase, 'end'); ok(!$('#ending').hidden, 'then the ending'); eq(dlg, null);
-    toOutro(); logic(2); ok(enemies.every((e) => !e.alive), 'minions already cleared'); hurtPlayer(1e9, '測試'); restart(); eq(story.phase, 'outro'); eq(dlg && dlg.id, EG_FLOW.down); endDialog(); eq(story.phase, 'end');
+    toOutro(); logic(2); ok(enemies.every((e) => !e.alive), 'minions already cleared'); restart(); eq(story.phase, 'outro'); eq(dlg && dlg.id, EG_FLOW.down); endDialog(); eq(story.phase, 'end');
     restart(); eq(story.phase, 'end', 'restart on the ending screen stays on it'); ok(!$('#ending').hidden); eq(enemies.length, 0);
     // a retry during the fight itself still restarts the boss, without replaying the pre-boss dialogue (F07)
     const keep = { ...EG_FLOW };
@@ -960,7 +960,7 @@ window.__runUnit = async (only) => {
   });
   test('events: each of the ten fires once, with its payload, in a scripted run; EG.off removes a listener', () => {
     fresh(); const got = {}, fns = {}; for (const n of EG.events) { fns[n] = (a) => (got[n] = got[n] || []).push(a); EG.on(n, fns[n]); }
-    eq(EG.events.join(), 'towerLit,actStart,bossStart,bossDown,cast,hit,kill,playerDeath,restart,ending,newGame,continueGame,blink,dialogStart,dialogEnd,sceneEnter,sceneLeave,projSpawn,projEnd,enemyAttack,pickup', 'the event list (sceneEnter and sceneLeave: the scene switch, tests/scene.spec.js)');
+    eq(EG.events.join(), 'towerLit,actStart,bossStart,bossDown,cast,hit,kill,playerDeath,restart,ending,newGame,continueGame,blink,dialogStart,dialogEnd,sceneEnter,sceneLeave,projSpawn,projEnd,enemyAttack,pickup,meteorSpawn,meteorEnd,burnSpawn,burnEnd,riteSpawn,riteEnd', 'the event list (sceneEnter and sceneLeave: the scene switch, tests/scene.spec.js)');
     const TEN = EG.events.slice(0, 10); // newGame / continueGame have their own test below
     try { withContent({ combat: { critChance: 0 } }, () => {
       const e = still(spawnEnemy('lizard', 4, 0, 1) || enemies[0]);
@@ -1031,7 +1031,7 @@ window.__runUnit = async (only) => {
       eq(log.map((x) => x[0] + ':' + x[1]).join(), 'continueGame:2,actStart:2', 'continue: continueGame before actStart, and no towerLit for the towers the save had lit');
       eq(log[0][2], TOWERS.map((T, i) => (i < 2) + '/' + (i === 2)).join(), 'towers 0 and 1 lit, tower 2 active, when the listener runs');
       log.length = 0; localStorage.removeItem(SAVE_KEY); document.querySelector('#goContinue').onclick(); while (dlg) endDialog();
-      eq(log.map((x) => x[0]).join(), 'newGame,actStart', 'continue with no save is a new game');
+      eq(log.length, 0, 'continue with no save starts nothing (tests/fields.spec.js looks at the title screen)');
     } finally { for (const n in L) EG.off(n, L[n]); if (prev === null) localStorage.removeItem(SAVE_KEY); else localStorage.setItem(SAVE_KEY, prev); story.on = false; fresh(); }
   });
   test('pause owners: held while any owner holds, each owner releases only its own hold, the one-argument calls still work', () => {

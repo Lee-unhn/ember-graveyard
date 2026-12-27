@@ -81,6 +81,12 @@ window.__runSpellkit = async () => {
     const e = dummy('lizard', 10, -20); step(30); const t = hits.filter((x) => x.kind === 'terrain'); ok(t.length > 0, 'terrain hits');
     ok(t.every((x) => x.cast === null && (Math.abs(x.amount - 6) < 1.5 || Math.abs(x.amount - 6 * 1.8) < 2.7)), 'no record, about 6 per tick (x1.8 on a critical hit): ' + t.map((x) => x.amount.toFixed(2)).join(','));
   });
+  test('the ground arcs of a flying orb carry its cast too: wisps they light beside the path hurt with the factor, though the orb hits nobody', () => {
+    fresh(); clean(0, 8, 12); paint(-4, 2, 4, 9, TER.WISP); const ends = []; const onEnd = (o) => ends.push(o); EG.on('projEnd', onEnd); EG.on('hit', onHit); hits.length = 0; dummy('lizard', 3.2, 6); dummy('lizard', -3.2, 6);
+    try { let rec = null; EG.on('cast', () => { rec = EG.castInfo(); rec.mul = 2; }); cast('bolt', 0, 16); until(() => ends.length, 300); const b = hits.filter((x) => x.kind === 'boom'); ok(b.length > 0, 'the arcs blew wisps beside the path'); ok(!hits.some((x) => x.source === 'bolt'), 'setup: the orb hit nobody');
+      ok(b.some((x) => x.cast === rec), 'the burst names the cast'); ok(b.filter((x) => x.cast === rec).every((x) => [80, 144].some((v) => Math.abs(x.amount - v) < 1e-9)), '40 x 2: ' + b.map((x) => x.amount)); eq(ends.length, 1, 'one end'); eq(ends[0].cast, rec, 'the end event names it as before'); eq(ends[0].why, 'expire', 'and why'); eq(egCur, null, 'nothing left behind'); }
+    finally { EG.off('projEnd', onEnd); }
+  });
   test('bursts carry the cast: a wisp grave blown by the fireball hurts with the factor; a wisp blown by spreading fire has no record', () => {
     fresh(); clean(0, 9, 6); paint(-3, 6, 3, 12, TER.SOIL); const w = cellOf(0.5, 9.5); TT[w] = TER.WISP; paintCell(w); EG.on('hit', onHit); hits.length = 0;
     const e = dummy('lizard', 0.5, 10.6); EG.setSpellParams('fire', { shots: 1, radius: 0.1 }); let rec = null; EG.on('cast', () => { rec = EG.castInfo(); rec.mul = 2; });
@@ -203,6 +209,12 @@ window.__runSpellkit = async () => {
     ok(!EG.status(e, 'sleep', 1) && !EG.status(null, 'root', 1), 'bad states refused');
     step(90); ok(player.hp < hp0, 'attacks again after the stun');
   });
+  test('a rooted monster is judged where it stands: no bite from beyond its reach, no shove for a neighbour it would have walked into', () => {
+    const at = (rooted) => { fresh(); player.pos.set(0, 0, 0); clean(0, 0, 10); paint(-8, -8, 8, 8, TER.SOIL); const f = dummy('spider', 3, 3); spawnEnemy('lizard', 0, 0, 1); const e = enemies[enemies.length - 1]; e.hp = e.maxhp = 1e4; e.T = Object.assign({}, e.T, { dmg: 10 }); e.aggro = true;
+      e.pos.set(e.radius + 0.96, 0, 0); e.atk = 0; if (rooted) EG.status(e, 'root', 5); const h = player.hp; logic(1 / 60); const bit = player.hp < h - 5;
+      f.T = Object.assign({}, f.T, { speed: 0, dmg: 0 }); const m = e.radius + f.radius; e.pos.set(6, 0, 0); f.pos.set(6 - m, 0, 0); if (rooted) EG.status(e, 'root', 5); e.atk = 9; const x0 = f.pos.x; logic(1 / 60); return [bit, Math.abs(f.pos.x - x0) > 1e-6, e.pos.x]; };
+    const free = at(false), root = at(true); ok(free[0] && free[1], 'control: a free one steps in and bites, and shoves: ' + free); eq(root[0], false, 'no bite'); eq(root[1], false, 'no shove'); eq(root[2], 6, 'and it stays');
+  });
   test('ground: a floating monster takes ground terrain damage and is crushed by a falling tomb only while grounded, and stands at height 0', () => {
     fresh(); player.pos.set(0, 0, -10); clean(-12, 12, 5); paint(-15, 9, -9, 15, TER.FIRE); for (let x = -15; x <= -9; x++) for (let z = 9; z <= 15; z++) TM[cellOf(x + 0.5, z + 0.5)] = 99;
     const g = dummy('ghost', -12, 12); EG.on('hit', onHit); hits.length = 0; step(40); eq(hits.filter((h) => h.target === g).length, 0, 'floating: no fire damage');
@@ -223,7 +235,7 @@ window.__runSpellkit = async () => {
   });
   test('reflect: a fireball entering water turns back once (reflect event) and keeps flying', () => {
     fresh(); clean(0, 6, 8); paint(-5, 0, 5, 14, TER.SOIL); paint(-5, 7, 5, 9, TER.WATER); EG.setSpellParams('fire', { shots: 1, reflect: 1, life: 2 }); const ev = []; EG.on('spell', (o) => ev.push(o));
-    cast('fire', 0, 12); until(() => ev.some((o) => o.type === 'explode'), 300); const r = ev.filter((o) => o.type === 'reflect'); eq(r.length, 1, 'one reflection');
+    let info = null; EG.on('cast', () => { info = EG.castInfo(); }); cast('fire', 0, 12); until(() => ev.some((o) => o.type === 'explode'), 300); const r = ev.filter((o) => o.type === 'reflect'); eq(r.length, 1, 'one reflection'); ok(info && r[0].cast === info, 'the event names the cast of this fireball'); eq(egCur, null, 'and leaves none behind');
     const x = ev.find((o) => o.type === 'explode'); ok(x.z < 6.5, 'came back: ' + x.z.toFixed(2)); ok(tile(0.5, 7.5) === TER.WATER, 'the water itself is untouched by the bounce');
   });
   test('seed: the fireball lands at the aim and waits; it blows when a monster walks within seedRadius, or when the wait runs out', () => {

@@ -45,7 +45,7 @@ function visuals(dt){updateTowers(dt);flushTerrain();ADD.update(dt);SMOKE.update
 const clock=new THREE.Clock();
 function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);time+=dt;shared.uTime.value=time;
   // 停格：命中瞬間遊戲規則幾乎停住（只走 8%），畫面照常更新
-  if(running&&!paused&&!menuOpen&&!egHeld){if(hitStop>0){hitStop-=dt;logic(dt*.08)}else logic(dt)}
+  egThen();if(running&&!paused&&!menuOpen&&!egHeld){if(hitStop>0){hitStop-=dt;logic(dt*.08)}else logic(dt)}
   visuals(dt);if(window.EGPost)EGPost.render();else renderer.render(scene,camera)}
 
 /* ---------- 畫面：讀取、標題、暫停、設定、操作說明、製作群、階段結算、存檔 ---------- */
@@ -92,7 +92,7 @@ $('#pResume').onclick=()=>togglePause(false);$('#pSettings').onclick=()=>openSub
 $('#pRestart').onclick=()=>{togglePause(false);restart()};$('#pTitle').onclick=()=>{$('#pConfirm').hidden=false;$('#pYes').focus()};$('#pNo').onclick=()=>{$('#pConfirm').hidden=true};$('#pYes').onclick=goTitle;
 $('#sBack').onclick=()=>backSub('settings');$('#hBack').onclick=()=>backSub('help');$('#cBack').onclick=()=>backSub('credits');
 $('#rNext').onclick=closeResult;$('#deadTitle').onclick=goTitle;$('#endCredits').onclick=()=>openSub('credits','ending');
-$('#goContinue').onclick=()=>{const s=readSave();startStory(s?s.act:0,!!s)};
+$('#goContinue').onclick=()=>{const s=readSave();if(s)startStory(s.act,true);else{refreshTitle();$('#goStory').focus();note('讀不到存檔，請開新遊戲')}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!menuOpen&&!dlg&&player.alive)togglePause(true)});
 // 死因與提示、讀取畫面的提示
 const DEATH_TIPS={[EG_TERM.lava]:EG_TERM.tipLava,[EG_TERM.bossShock]:EG_TERM.tipShock,[EG_TERM.gas]:EG_TERM.tipGas,...egTips()};

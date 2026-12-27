@@ -70,6 +70,33 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // small states that outlived their moment (DEVLOG section 11): settings out of range refused, a spell aimed from the mage's centre, lava before anything else in the mage's frame,
+  // the step after a dialogue waits while EG.pause holds the game, continue without a save stays on the title, a broken chain takes its tag along, the hit flash runs out on a dying monster,
+  // a rooted monster (kit/spellkit.js) is judged where it stands
+  ["===typeof SET_DEFAULT[k]&&egSetOk(k,s[k]))", "===typeof SET_DEFAULT[k])"], ["dir=egDir(c);", "dir=new V3(c.target.x-h.x,0,c.target.z-h.z).normalize();"], ["  egLava(dt);if(player.alive", "  if(player.alive"],
+  ["*(ptp.pm||1);\n", "*(ptp.pm||1);\n    if(ptp.pd){player.tacc=(player.tacc||0)+ptp.pd*dt;if(player.tacc>=4){const a=player.tacc;player.tacc=0;hurtPlayer(a,EG_TERM.lava)}}\n"],
+  ["if(t){if(egHeld)egNext=t;else t()}}", "if(t)t()}"], ["  egThen();if(running", "  if(running"], ["const s=readSave();if(s)startStory(s.act,true);else{refreshTitle();$('#goStory').focus();note('讀不到存檔，請開新遊戲')}}", "const s=readSave();startStory(s?s.act:0,!!s)}"],
+  ["egChainTone(chainN)}else $('#chainTag').hidden=true}", "egChainTone(chainN)}}"], ["if(e.dying>=0){if(e.flash>0&&(e.flash-=dt)<=0)for(const m of e.mats)m.emissive.copy(m.userData.e0);e.dying+=dt;", "if(e.dying>=0){e.dying+=dt;"],
+  ["*tm*dt;egHold(e);", "*tm*dt;"], ["f.pos.z-=oz/od*p;egHold(e)}}", "f.pos.z-=oz/od*p}}"], ["    egHold(e);const pd=", "    const pd="],
+  // screens that must not overlap (DEVLOG section 10): no harm while egSafe() (from lighting a tower to the next act, and after the boss falls), Tab for the bag only while egPlay(),
+  // no boss words over a mage who is down, free play's wave dropped, terrain kills of the whole run kept in story.tk for the ending
+  ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){"], ["egCur=p.c;applyEl(cellOf(g.x,g.z),'bolt');egCur=null;", "applyEl(cellOf(g.x,g.z),'bolt');"], ["if(e.tacc>=12||e.tacc>=e.hp){", "if(e.tacc>=12){"], ["time-chainT>1.2", "time-chainT>1.4"],
+  ["const c=TP[TT[Math.floor(p.z+GH)*GN+Math.floor(p.x+GH)]];\n  if(c&&c.solid){let m=1e9,X,Z;for(let i=0;i<GN*GN;i++)if(!TP[TT[i]].solid){const x=i%GN-GH+.5-p.x,z=(i/GN|0)-GH+.5-p.z,d=Math.hypot(x,z);if(d<m){m=d;X=x;Z=z}}if(m<1e9){m=Math.min(1,.5/m);p.x+=X*m;p.z+=Z*m}return}\n  const gx0=", "const gx0="],
+  ["if(d<r){if(d){p.x=qx+dx/d*r;p.z=qz+dz/d*r}else{p.x+=1e-6;p.z+=1e-6}}}}", "if(d<r){if(d>1e-5){p.x=qx+dx/d*r;p.z=qz+dz/d*r}else{const cxm=x0+.5,czm=z0+.5,ax=p.x-cxm,az=p.z-czm;if(Math.abs(ax)>Math.abs(az))p.x=cxm+Math.sign(ax||1)*(.5+r);else p.z=czm+Math.sign(az||1)*(.5+r)}}}}"],
+  ["{const r=!$('#result').hidden;if(dlg||r||egPlay())e.preventDefault();if(dlg)nextLine();else if(r)closeResult();return}", "{e.preventDefault();if(dlg)nextLine();else if(!$('#result').hidden)closeResult();return}"], ["  addEventListener('blur', joyEnd);\n", ""], ["if (s === 'fire') lmb = true; tryCast(s); }", "if (s === 'fire') lmb = true; else tryCast(s); }"],
+  ["if(!player.alive||dlg||egSafe())return;player.hp-=d;", "if(!player.alive)return;player.hp-=d;"],
+  ["player.kills=0;pickups=0;wave=1;\n", "player.kills=0;pickups=0;\n"], ["t0:time,bestChain:0,tk:0});", "t0:time,bestChain:0});"], ["&&!e.flags.dark&&player.alive){", "&&!e.flags.dark){"],
+  ["const s=shocks[i];s.t+=egSafe()?9:dt;", "const s=shocks[i];s.t+=dt;"], ["if(o.alive){o.lastKind='';killEnemy(o)}", "if(o.alive)killEnemy(o);"], ["after(2.8,()=>player.alive&&playDialog(", "after(2.8,()=>playDialog("],
+  ["const s=Math.round(time-story.t0),tk=story.tk||0;", "const s=Math.round(time-story.t0);"], ["地形擊殺 ${tk}（${player.kills?Math.round(tk/player.kills*100):0}%）", "地形擊殺 ${terrainKills}（${player.kills?Math.round(terrainKills/player.kills*100):0}%）"],
+  ["terrainKills++;story.tk++;", "terrainKills++;"],
+  // meteor, burning-ground and rite events, projEnd from clearWorld (DEVLOG section 9): one call into kit/core.js's egOb per line; clearWorld leaves projectiles, shock waves, timers,
+  // meteors and burning ground to EG.clearEffects, which egRun() on the same line already calls; resetTerrain drops the emission fraction
+  ["booms.length=hot.length=emitHot.acc=0;", "booms.length=0;hot.length=0;"],
+  ["loots.length=0;\n  player.alive=true;", "loots.length=0;\n  for(const p of projs)p.dead=true;projs.length=0;for(const s of shocks){scene.remove(s.mesh);egFreeMat(s.mesh)}shocks.length=0;timers.length=0;\n  player.alive=true;"],
+  ["setDark(0,true);\n  for(const id of MENUS)", "setDark(0,true);\n  for(const m of meteors){m.dead=true;scene.remove(m.mesh);egFreeMat(m.mesh);scene.remove(m.ring);egFreeMat(m.ring)}meteors.length=0;for(const b of burns){b.dead=true;scene.remove(b.decal);egFree(b.decal)}burns.length=0;\n  for(const id of MENUS)"],
+  ["meteors.push(m);egOb('meteor',m)})}", "meteors.push(m)})}"], ["m.dead=true;egOb('meteor',m,'land');egCur=m.c;", "m.dead=true;egCur=m.c;"],
+  ["burns.push(b);egOb('burn',b)}", "burns.push(b)}"], ["burns.splice(i,1);egOb('burn',b,'expire')}}}", "burns.splice(i,1)}}}"],
+  ["rites.push(o);egOb('rite',o);sfx.blood()}", "rites.push(o);sfx.blood()}"], ["rites.splice(i,1);egOb('rite',o,'expire')}}", "rites.splice(i,1)}}"],
   // a boss shock wave leaves the props a scene put away alone (DEVLOG #168); without a scene no prop is ever off
   ["for(const p of props)if(p.state==='up'&&!p.off&&(p.kind==='tomb'", "for(const p of props)if(p.state==='up'&&(p.kind==='tomb'"],
   // engine fields asked for by a downstream content pack (DEVLOG timeline #55): each line is a main line with one call into the /*H*/ helpers at the end of kit/core.js
@@ -227,7 +254,8 @@ const REVERSE = [
   ["scene.remove(b.decal);egFree(b.decal)}", "scene.remove(b.decal)}"],
   ["scene.remove(b.decal);egFree(b.decal);burns", "scene.remove(b.decal);b.decal.material.dispose();burns"],
   ["scene.remove(o.mesh);egFree(o.mesh);rites", "scene.remove(o.mesh);o.mesh.material.dispose();rites"]];
-const HTML_FORWARD = [['<div class="nm">無燈之主</div>', '<div class="nm"></div>'],
+const HTML_FORWARD = [['pointer-events:none;z-index:6;white-space:nowrap}\n', 'pointer-events:none;z-index:6;white-space:nowrap}\n.on-title #msg{z-index:11}\n'],   // notes are readable over the title screen
+  ['<div class="nm">無燈之主</div>', '<div class="nm"></div>'],
   ['<p class="note" id="introNote">故事模式約 15 分鐘：點亮四座燈塔、學會四招法術，最後對上無燈之主。自由試玩：四招全開，可切換拆解台。需要鍵盤與滑鼠；怪物死後會掉裝備，走過去自動撿起，按 I 穿上。</p>', '<p class="note" id="introNote"></p>'],
   ['color:#d6cdb9">四座燈塔重新亮起。燼語墓園今晚會很安靜。</p>', 'color:#d6cdb9"></p>']];
 const unhardened = (t) => t.split('\n').filter((l) => !l.trim().startsWith(MARK)).join('\n');

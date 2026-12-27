@@ -12,13 +12,13 @@ export const SPELLKIT_MUTATIONS = [
   ['function crush(p){egCur=p.c;', 'function crush(p){', 'spellkit'],                                                                      // falling props lose the cast
   ['function breakProp(p,src){p.hp=0;p.c=egCur;', 'function breakProp(p,src){p.hp=0;', 'spellkit'],                                          // a broken tomb forgets who broke it
   ["p.t=6;p.src=null;p.c=egCur}", 'p.t=6;p.src=null}', 'spellkit'],                                                                         // a tree set on fire forgets who lit it
-  ['meteors.splice(i,1);m.dead=true;egCur=m.c;', 'meteors.splice(i,1);m.dead=true;', 'spellkit'],                                           // meteor impacts lose the cast
+  ["'land');egCur=m.c;", "'land');", 'spellkit'],                                           // meteor impacts lose the cast
   ["else aoe(hit.pos,1.6,14*spellMul(),'bolt',hit,'boltSplash')}}\n      egCur=null}", "else aoe(hit.pos,1.6,14*spellMul(),'bolt',hit,'boltSplash')}}\n      }", 'spellkit'], // the record outlives the impact
   ['function releaseCast(c){egCur=c.k;', 'function releaseCast(c){', 'spellkit'],                                                           // released spells carry no record
   ['egCur=player.cast.k;startBlood();egCur=null;', 'startBlood();', 'spellkit'],                                                            // blood rites carry no record
   ['b.tick=.5;egCur=b.c;aoe(', 'b.tick=.5;aoe(', 'spellkit'],                                                                              // burning ground loses the cast
   ["if(p.kind==='tree'){p.mat.color.setHex(0x2a211b);p.acc={}}", "if(p.kind==='tree'){p.mat.color.setHex(0x2a211b)}", 'spellkit'],          // a reset tree keeps its emission fractions
-  ['el.classList.add(\'pop\');egChainTone(chainN)}}', "el.classList.add('pop');tone(440,660,.14,'triangle',.12)}}", 'spellkit'],            // the chain tone bypasses the hook
+  ['el.classList.add(\'pop\');egChainTone(chainN)}', "el.classList.add('pop');tone(440,660,.14,'triangle',.12)}", 'spellkit'],            // the chain tone bypasses the hook
   ['const f=440*Math.pow(1.06,Math.min(n,20));', 'const f=440*Math.pow(1.06,Math.min(n,30));', 'spellkit'],                                  // the engine's own tone changes
   ["(typeof v==='string'?(EG_ENUM[k]||[]).includes(v):", "(typeof v==='string'?['scatter','arc'].includes(v):", 'spellkit'],                 // new string values refused
   ['castInfo:()=>player.cast&&player.cast.k||null,', 'castInfo:()=>null,', 'spellkit'],                                                     // no way to lock a factor
@@ -70,6 +70,11 @@ export const SPELLKIT_MUTATIONS = [
   ["if (nEl) nEl.textContent = typeof cur.name === 'string' ? cur.name : base[id].name;", "if (nEl && typeof cur.name === 'string') nEl.textContent = cur.name;", 'spellkit'], // null does not restore the name
   ["for (const p of skProjs.splice(0)) { p.dead = true; egPE(p, 0, 'clear'); }", '', 'spellkit'],                                                                   // clearEffects leaves special projectiles
   ["pos(v.ember, C + '.ember');", '', 'spellkit'],                                                                                          // a bad ember time passes validation
+  // a rooted monster (DEVLOG section 11)
+  [' e.sk.at = e.pos.clone();', '', 'spellkit'],                                                                                             // it steps, bites and shoves, then is put back
+  ['*tm*dt;egHold(e);', '*tm*dt;', 'spellkit'],                                                                                             // it shoves from where it would have stepped
+  ["egCur = p.c; spellEv('reflect'", "spellEv('reflect'", 'spellkit'],                                                                          // a bounce forgets its cast
+  ["egCur=p.c;applyEl(cellOf(g.x,g.z),'bolt');egCur=null;", "applyEl(cellOf(g.x,g.z),'bolt');", 'spellkit'],                                                      // wisps lit by the arcs of an orb forget the cast
   // sprite poses
   ["s.pose && C.an['pose:' + s.pose] ? 'pose:' + s.pose :", '', 'sprites'],                                                                // poses never shown
   ['x.egPose && x.egPose.until > time ? x.egPose.name', 'x.egPose ? x.egPose.name', 'sprites'],                                             // poses never run out

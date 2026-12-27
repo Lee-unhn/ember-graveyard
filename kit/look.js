@@ -15,7 +15,7 @@
   const warn = (m) => { if (typeof cwarn === 'function') cwarn(m); else console.warn('[content] ' + m); };
   const NEAR = ['tower', 'tomb', 'tree', 'sarc'], MAX_LIGHTS = 16;
 
-  // ---------------------------------------------------------------- validation (wrong types switch the whole module off; unknown keys only warn)
+  // --- validation (wrong types switch the whole module off; unknown keys only warn)
   const colOk = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) || Number.isInteger(v) && v >= 0 && v <= 0xffffff;
   function validate(v) {
     const bad = [], C = 'CONTENT.look', W = (w, m) => bad.push(w + ' 要是' + m);
@@ -78,7 +78,7 @@
   // flicker without random numbers: three sines, about ±12 %; a third of that with reduced flashing
   const wob = (t, s) => 1 + (flashOff() ? 0.3 : 1) * (0.06 * Math.sin(t * 7.3 + s) + 0.04 * Math.sin(t * 13.1 + s * 1.7) + 0.02 * Math.sin(t * 23.7 + s * 2.3));
 
-  // ---------------------------------------------------------------- 1. the night: colours once, strengths every frame (after the engine set them)
+  // --- 1. the night: colours once, strengths every frame (after the engine set them)
   if (L.clear !== undefined) renderer.setClearColor(col(L.clear));
   if (L.fog && L.fog.color !== undefined && scene.fog) scene.fog.color.copy(col(L.fog.color));
   if (L.hemi) { if (L.hemi.sky !== undefined) hemi.color.copy(col(L.hemi.sky)); if (L.hemi.ground !== undefined) hemi.groundColor.copy(col(L.hemi.ground)); }
@@ -86,7 +86,7 @@
   const MUL = { fog: pick(L.fog && L.fog.mul, 1), hemi: pick(L.hemi && L.hemi.mul, 1), moon: pick(L.moon && L.moon.mul, 1), high: pick(L.highMul, 1), tower: pick(L.towers && L.towers.mul, 1) };
   const postOn = () => !!(window.EGPost && EGPost.state && EGPost.state.on);
 
-  // ---------------------------------------------------------------- 1b. bands: the post-effect bloom, the exponential fog and the ground mist in a few flat steps
+  // --- 1b. bands: the post-effect bloom, the exponential fog and the ground mist in a few flat steps
   // instead of a smooth gradient (band edges dithered by a 4-step screen pattern times `dither`); the halo texture's own steps (4 by default)
   const BD = L.bands || {}, BW = pick(BD.dither, 0).toFixed(3), fl = (k) => k.toFixed(1);
   const DITHER = '( ( mod( floor( gl_FragCoord.x ) + 2.0 * floor( gl_FragCoord.y ), 4.0 ) + 0.5 ) / 4.0 - 0.5 ) * ' + BW;
@@ -99,7 +99,7 @@
   }
   if (BD.bloom && window.EGPost && EGPost.finalMat) {
     const m = EGPost.finalMat;
-    if (m.fragmentShader.includes(BLOOM_AT)) { m.fragmentShader = m.fragmentShader.replace(BLOOM_AT, 'c += max( floor( texture2D(tBloom, vUv).rgb * ' + fl(BD.bloom) + ' + 0.5 + ' + DITHER + ' ) / ' + fl(BD.bloom) + ', 0.0 ) * uBloom;'); m.needsUpdate = true; state.bands.push('bloom'); }
+    if (m.fragmentShader.includes(BLOOM_AT)) { m.fragmentShader = m.fragmentShader.replace(BLOOM_AT, 'vec3 egB = texture2D(tBloom, vUv).rgb; float egM = max( egB.r, max( egB.g, egB.b ) ); c += egB * max( floor( egM * ' + fl(BD.bloom) + ' + 0.5 + ' + DITHER + ' ) / ' + fl(BD.bloom) + ', 0.0 ) / max( egM, 1e-4 ) * uBloom;'); m.needsUpdate = true; state.bands.push('bloom'); }
     else warn('CONTENT.look.bands.bloom：postfx 的光暈著色器原文不同，光暈分階略過');
   }
   // the mist sheets share one noise canvas (kit/mist.js draws it on the first frame): its alpha in BD.mist steps, once
@@ -109,7 +109,7 @@
     g.putImageData(im, 0, 0); for (const s of EGMist.sheets) s.m.material.map.needsUpdate = true; state.bands.push('mist');
   }
 
-  // ---------------------------------------------------------------- 2. terrain tint and glow, stepped point light (ground materials, three.js r128 Lambert)
+  // --- 2. terrain tint and glow, stepped point light (ground materials, three.js r128 Lambert)
   const TR = L.terrain || {}, tintOf = (k) => (TR[k] && TR[k].tint) || (TR.default && TR.default.tint) || null;
   const outer = tintOf('SOIL'); if (outer) ground.material.color.setRGB(outer[0], outer[1], outer[2]);   // beyond the fence the ground is soil
   // one pixel per terrain cell: RGB = tint before lighting, A = how much the tile glows by itself; only changed cells are re-sent
@@ -165,22 +165,23 @@ vec3 egLookStep( vec3 L ) {
     mat.needsUpdate = true; state.patched.push(name);
   }
   if (L.steps || L.terrain) { patch(terrMat, 'terrain', true); patch(ground.material, 'ground', false); }
-  let seen = null;
+  let seen = null, lvl, was;   // lvl, was: how far a cell's glow has faded in (egGV in kit/core.js; 2 = not fading) and the cell's pixel before it began
   function updateCells() {
     if (!L.terrain) return;
-    if (!seen) seen = new Uint8Array(GN * GN).fill(255);
+    if (!seen) { seen = new Uint8Array(GN * GN).fill(255); lvl = new Float32Array(GN * GN); was = new Uint8Array(CELL.length); }
     let changed = false, n = 0;
     for (let i = 0; i < GN * GN; i++) {
-      const t = TT[i], v = cellOfT[t] || cellOfT[TER.SOIL]; if (v[3]) n++;
-      if (seen[i] === t) continue; seen[i] = t;
+      const t = TT[i], v = cellOfT[t] || cellOfT[TER.SOIL], g = egGV(i); if (v[3]) n++;
+      if (seen[i] === t && lvl[i] === g) continue; seen[i] = t; lvl[i] = g;
       const k = ((GN - 1 - Math.floor(i / GN)) * GN + (i % GN)) * 4;      // row gz sits in texture row GN-1-gz (same as the terrain texture)
-      CELL[k] = v[0]; CELL[k + 1] = v[1]; CELL[k + 2] = v[2]; CELL[k + 3] = v[3]; changed = true;
+      if (!g) { was.set(CELL.subarray(k, k + 4), k); continue; }
+      for (let c = k; c < k + 4; c++) CELL[c] = was[c] + (v[c - k] * (c - k > 2 && g < 2 ? egGF.max : 1) - was[c]) * Math.min(1, g); changed = true;
     }
     state.glowCells = n;
     if (changed) { cellTex.needsUpdate = true; state.glowUploads++; }
   }
 
-  // ---------------------------------------------------------------- 3. fill light for pixel sprites (once the atlases are in)
+  // --- 3. fill light for pixel sprites (once the atlases are in)
   function tune(mat, o) {
     if (!mat || mat.userData.egLookTuned || !mat.isMeshLambertMaterial) return 0;
     mat.color.setScalar(pick(o.diffuse, 1)); mat.emissive.copy(col(o.fillColor, 0xffffff)).multiplyScalar(pick(o.fill, 0));
@@ -194,7 +195,7 @@ vec3 egLookStep( vec3 L ) {
     if (L.props) for (const R of S.propRecs || []) state.mats += tune(R.cfg && R.cfg.mat, L.props);
   }
 
-  // ---------------------------------------------------------------- pixel halos: stepped rings with dithered edges, one texture pixel per screen pixel (PPU per metre)
+  // --- pixel halos: stepped rings with dithered edges, one texture pixel per screen pixel (PPU per metre)
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], haloTexs = {};
   function haloTex(px) {
     if (haloTexs[px]) return haloTexs[px];
@@ -218,7 +219,7 @@ vec3 egLookStep( vec3 L ) {
     halos.push(h); state.halos = halos.length; return h;
   }
 
-  // ---------------------------------------------------------------- 4. the towers: light height, reach, colour, strength; halo while lit; flame
+  // --- 4. the towers: light height, reach, colour, strength; halo while lit; flame
   const TW = L.towers || {};
   if (L.towers) TOWERS.forEach((Tw, i) => {
     if (!Tw.light) return;
@@ -241,7 +242,7 @@ vec3 egLookStep( vec3 L ) {
     state.flame = y === false ? 'off' : 'y=' + y;
   }
 
-  // ---------------------------------------------------------------- 5. decorations: sprites placed by the pack, with optional lights and halos
+  // --- 5. decorations: sprites placed by the pack, with optional lights and halos
   const decor = [], groups = [], snapV = new T.Vector3(), lights = [];
   // where: absolute points, or offsets around every tower / tombstone / tree / sarcophagus picked by a fixed position hash
   for (const d of L.decor || []) {
@@ -296,7 +297,7 @@ vec3 egLookStep( vec3 L ) {
     }).catch((e) => { state.err = state.err || 'decor: ' + (e && e.message || e); warn('CONTENT.look.decor：' + (e && e.message || e) + '，這組裝飾不畫'); });
   })).then(() => { state.decorReady = true; });
 
-  // ---------------------------------------------------------------- every frame, after the engine's own visual update (light strengths and fog density are set by then)
+  // --- every frame, after the engine's own visual update (light strengths and fog density are set by then)
   const up = (o) => !o || !o.state || o.state === 'up';
   const at = (m, x, y, z) => { snapV.set(x, 0, z); if (window.EGSprites && EGSprites.snap) EGSprites.snap(snapV); m.position.set(snapV.x, y, snapV.z); m.quaternion.copy(camera.quaternion); };
   const towersLit = !!L.towers;

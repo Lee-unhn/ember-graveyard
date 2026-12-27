@@ -18,7 +18,7 @@
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), num = (v) => typeof v === 'number' && isFinite(v);
   const warn = (m) => { if (typeof cwarn === 'function') cwarn(m); else console.warn('[content] ' + m); };
 
-  // ---------------------------------------------------------------- validation (types and names; cell ranges are checked once the atlas is loaded)
+  // --- validation (types and names; cell ranges are checked once the atlas is loaded)
   const refOk = (x) => Number.isInteger(x) && x >= 0 || Array.isArray(x) && x.length === 2 && (Number.isInteger(x[0]) && x[0] >= 0 || typeof x[0] === 'string') && Number.isInteger(x[1]) && x[1] >= 0
     || isObj(x) && (Number.isInteger(x.row) && x.row >= 0 || typeof x.row === 'string') && [x.from, x.to].every((v) => v === undefined || Number.isInteger(v) && v >= 0);
   const listOk = (l) => Array.isArray(l) && l.length > 0 && l.every(refOk);
@@ -84,7 +84,7 @@
   // anything still drawn as a 3D model is then rendered in the main pass with the rest of the scene, against the same depth
   if (pixelOn || isObj(SP.actors) && Object.keys(SP.actors).some((k) => ACTORS.includes(k))) { if (window.EGPixel) { EGPixel.state.on = false; camera.layers.enable(EGPixel.CHAR); } }
 
-  // ---------------------------------------------------------------- atlases
+  // --- atlases
   const A = {};
   function loadAtlas(name, a) {
     const meta = typeof a.meta === 'string' ? fetch(a.meta).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }) : Promise.resolve(a.meta);
@@ -141,7 +141,7 @@
       : new (lit ? T.MeshLambertMaterial : T.MeshBasicMaterial)(Object.assign(o, { alphaTest: .5 })));
   }
 
-  // ---------------------------------------------------------------- quads: one small geometry each (own cell and corners), pooled so the count never grows
+  // --- quads: one small geometry each (own cell and corners), pooled so the count never grows
   const pool = [], shPool = [];
   function quad(material) {
     let m = pool.pop();
@@ -168,7 +168,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   const shadow = () => { const m = shPool.pop() || Object.assign(new T.Mesh(shGeo, shMat), { frustumCulled: false, renderOrder: 2 }); m.rotation.set(-Math.PI / 2, 0, 0); m.visible = true; scene.add(m); return m; };
   const freeSh = (m) => { if (m) { scene.remove(m); shPool.push(m); } };
 
-  // ---------------------------------------------------------------- camera: facing direction, foreshortening, low-resolution pixel steps
+  // --- camera: facing direction, foreshortening, low-resolution pixel steps
   const cam = { gx: 0, gz: -1, sin: 1 }, v3 = new T.Vector3(), v2 = new T.Vector2();
   function camFrame() {
     camera.getWorldDirection(v3); const gl = Math.hypot(v3.x, v3.z) || 1;
@@ -190,7 +190,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     return side ? (sx > 0 ? 'right' : 'left') : sy > 0 ? 'up' : 'down';
   }
 
-  // ---------------------------------------------------------------- characters
+  // --- characters
   const actorCfg = {};
   function buildActors() {
     for (const [k, a] of Object.entries(isObj(SP.actors) ? SP.actors : {})) {
@@ -261,7 +261,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   }
   function dropMonsters() { for (const R of mons.values()) releaseRec(R); mons.clear(); }
 
-  // ---------------------------------------------------------------- props: tombstones, trees, sarcophagi, towers (logic, collision and breaking stay as they are)
+  // --- props: tombstones, trees, sarcophagi, towers (logic, collision and breaking stay as they are)
   const propRecs = [], propCfg = {};
   const addProp2D = (kind, p, idx) => propRecs.push({ kind, p, g: p.tower ? p.tower.beam.parent : p.g, cfg: propCfg[kind], idx, m: quad(propCfg[kind].mat), h1: h2(Math.round(p.x * 16), Math.round(p.z * 16)), h2: h2(Math.round(p.z * 16) + 7, Math.round(p.x * 16) - 3), name: '', cell: -1 });
   function buildProps() {
@@ -297,7 +297,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     }
   }
 
-  // ---------------------------------------------------------------- ground tiles: one tile per terrain cell, repainted when the cell changes or its animation steps
+  // --- ground tiles: one tile per terrain cell, repainted when the cell changes or its animation steps
   const G = { on: false };
   function buildGround() {
     const g = SP.ground; if (!isObj(g)) return; const at = A[g.atlas]; if (!at) return;
@@ -314,7 +314,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       H1[i] = h2(X * 7 + 101, Z * 13 + 57); H2[i] = h2(X * 3 + 911, Z * 5 + 3); }
     const data = new Uint8Array(TS * TS * 4), tex = new T.DataTexture(data, TS, TS, T.RGBAFormat);
     tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-    Object.assign(G, { on: true, at, S, N, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
+    Object.assign(G, { on: true, at, S, N, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), old: new Int32Array(GN * GN).fill(-1), lv: new Float32Array(GN * GN).fill(1), tmp: new Uint8Array(S * S * 4), snap: {}, lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
     terrMat.map = tex; terrMat.transparent = false; terrMat.needsUpdate = true;
     // outside the 88 x 88 terrain grid the ground keeps going: give it the soil tile, one tile per N units
     const c = document.createElement('canvas'); c.width = c.height = T0; const cx = c.getContext('2d'), im = cx.createImageData(T0, T0); paintTile(im.data, T0, 0, 0, pickSet(byT[TER.SOIL], 0, 0, 0), 0, 0, T0); cx.putImageData(im, 0, 0);
@@ -341,9 +341,10 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
   function paintEdge(i, x, y) {
     const E = G.edges, n = G.S, w = E.w, at = G.at, M = at.meta, S0 = M.size, gx = i % GN, gz = (i / GN) | 0, t = TT[i], dst = G.data, dw = G.TS, px = at.px;
     if (t === TER.VOID) return;
-    const nb = [gx > 0 ? i - 1 : -1, gx < GN - 1 ? i + 1 : -1, gz > 0 ? i - GN : -1, gz < GN - 1 ? i + GN : -1], src = [];
+    const nb = [gx > 0 ? i - 1 : -1, gx < GN - 1 ? i + 1 : -1, gz > 0 ? i - GN : -1, gz < GN - 1 ? i + GN : -1], src = [], src0 = [];
+    const off = (c, j) => (Math.floor(c / M.cols) * S0 + (((j / GN) | 0) % G.N) * n) * at.W + (c % M.cols) * S0 + (j % GN % G.N) * n;
     for (let q = 0; q < 4; q++) { const j = nb[q], c = j < 0 || TT[j] === t || TT[j] === TER.VOID ? -1 : G.shown[j];
-      src.push(c < 0 ? -1 : (Math.floor(c / M.cols) * S0 + (((j / GN) | 0) % G.N) * n) * at.W + (c % M.cols) * S0 + (j % GN % G.N) * n); }
+      src.push(c < 0 ? -1 : off(c, j)); src0.push(c < 0 || G.lv[j] === 1 || G.old[j] < 0 ? -1 : off(G.old[j], j)); }
     if (src.every((s) => s < 0)) return;
     const mk = E.mask, mx = mk < 0 ? 0 : (mk % M.cols) * S0, my = mk < 0 ? 0 : Math.floor(mk / M.cols) * S0;
     for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
@@ -351,17 +352,28 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       if (d >= w || src[q] < 0) continue;
       const th = mk < 0 ? (BAYER[(r & 3) * 4 + (k & 3)] + .5) / 16 : px[((my + r % S0) * at.W + mx + k % S0) * 4] / 255;
       if (th >= .5 * (1 - (d + .5) / w)) continue;
-      const s = (src[q] + r * at.W + k) * 4, o = ((y + n - 1 - r) * dw + x + k) * 4; dst[o] = px[s]; dst[o + 1] = px[s + 1]; dst[o + 2] = px[s + 2]; dst[o + 3] = px[s + 3];
+      const s = (src[q] + r * at.W + k) * 4, o = ((y + n - 1 - r) * dw + x + k) * 4, f = G.lv[nb[q]], z = f < 1 && G.snap[nb[q]], b = z || px, p = z ? ((n - 1 - r) * n + k) * 4 : src0[q] < 0 ? s : (src0[q] + r * at.W + k) * 4; for (let a = 0; a < 4; a++) dst[o + a] = b[p + a] + (px[s + a] - b[p + a]) * f;
     }
   }
+  // glow fade (EG.glowFade while flashing is reduced): a cell that starts to glow goes from the tile it showed (old) to its new one as egGV runs 0 to 1 (lv);
+  // one that changes again half way starts from the pixels it shows (snap)
+  function fadeTile(i, x, y) {
+    const k = G.lv[i], n = G.S * 4, b = G.snap[i] || G.tmp; if (k === 1) return;
+    if (b === G.tmp) paintTile(b, G.S, 0, 0, G.old[i], i % GN % G.N, ((i / GN) | 0) % G.N);
+    for (let r = 0; r < G.S; r++) for (let a = 0, d = ((y + r) * G.TS + x) * 4; a < n; a++) G.data[d + a] = b[r * n + a] + (G.data[d + a] - b[r * n + a]) * k;
+  }
+  function snapCell(i) {
+    const { S, TS } = G, n = S * 4, b = G.snap[i] = new Uint8Array(n * S), o = ((GN - 1 - Math.floor(i / GN)) * TS + i % GN) * n; G.lv[i] = 0;
+    for (let r = 0; r < S; r++) b.set(G.data.subarray(o + r * TS * 4, o + r * TS * 4 + n), r * n);
+  }
   function updateGround() {
-    if (!G.on) return; const { S, TS, shown, lo, hi } = G; let area = 0; lo.fill(GN); hi.fill(-1);
+    if (!G.on) return; const { S, TS, shown, lo, hi, old, lv } = G; let area = 0; lo.fill(GN); hi.fill(-1);
     const E = G.edges, mk = G.mk, todo = [];
-    for (let i = 0; i < GN * GN; i++) { const c = tileFor(i); if (c === shown[i]) continue; shown[i] = c;
+    for (let i = 0; i < GN * GN; i++) { const c = tileFor(i), k = Math.min(1, egGV(i)); if (!k) { if (lv[i] === 1) { old[i] = shown[i]; delete G.snap[i]; } else if (lv[i]) snapCell(i); continue; } if (c === shown[i] && k === lv[i]) continue; shown[i] = c; lv[i] = k;
       if (E) { for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN]) if (j >= 0 && j < GN * GN && !mk[j]) { mk[j] = 1; todo.push(j); } continue; }   // a cell's sides change with it
-      const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c, gx % G.N, gz % G.N); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
+      const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c, gx % G.N, gz % G.N); fadeTile(i, gx * S, (GN - 1 - gz) * S); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
     for (const i of todo) { mk[i] = 0; const gx = i % GN, gz = Math.floor(i / GN), x = gx * S, y = (GN - 1 - gz) * S;
-      paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); paintEdge(i, x, y); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
+      paintTile(G.data, TS, x, y, shown[i], gx % G.N, gz % G.N); fadeTile(i, x, y); paintEdge(i, x, y); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
     for (let z = 0; z < GN; z++) if (hi[z] >= 0) area += hi[z] - lo[z] + 1;
     if (!area) return;
     if (G.full || area > GN * GN * .35) { G.tex.needsUpdate = true; G.full = false; G.up++; return; }
@@ -372,7 +384,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     }
   }
 
-  // ---------------------------------------------------------------- spell effects: flipbooks that play once, or loop while the object they follow lives
+  // --- spell effects: flipbooks that play once, or loop while the object they follow lives
   const fxCfg = {}, fxList = [];
   function buildFx() {
     for (const [k, f] of Object.entries(isObj(SP.fx) ? SP.fx : {})) {
@@ -404,7 +416,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const p0 = f.follow ? f.follow.pos : f.pos; if (C.face && f.follow && !f.beam && !f.ground) heading(f, p0);
     setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);
     if (f.beam) {                                                         // stretched from a to b, turned to face the camera
-      qa.copy(f.beam[0]); qb.copy(f.beam[1]); camera.getWorldDirection(qs); qs.crossVectors(qs, v3.subVectors(qb, qa)).normalize().multiplyScalar(C.size * f.scale / 2);
+      qa.copy(f.beam[0]); qb.copy(f.beam[1]); if (f.ground) { qa.y = qb.y = .06; qs.set(0, 1, 0); } else camera.getWorldDirection(qs); qs.crossVectors(qs, v3.subVectors(qb, qa)).normalize().multiplyScalar(C.size * f.scale / 2);
       const P = m.geometry.attributes.position; P.setXYZ(0, qa.x + qs.x, qa.y + qs.y, qa.z + qs.z); P.setXYZ(1, qb.x + qs.x, qb.y + qs.y, qb.z + qs.z);
       P.setXYZ(2, qa.x - qs.x, qa.y - qs.y, qa.z - qs.z); P.setXYZ(3, qb.x - qs.x, qb.y - qs.y, qb.z - qs.z); P.needsUpdate = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); return;
     }
@@ -461,7 +473,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     if (fxCfg.hit) wrap('dealDamage', (o, a) => { const e = a[0], was = !!e && e.alive; o.apply(null, a); if (was) spawn('hit', { pos: v3.set(e.pos.x, e.T.float ? 1.6 : .8, e.pos.z) }); });
   }
 
-  // ---------------------------------------------------------------- whole screen in low resolution, scaled up by a whole number
+  // --- whole screen in low resolution, scaled up by a whole number
   const keep = new T.Vector3();
   function lowSize() {
     const dpr = window.devicePixelRatio || 1; let k = Math.max(1, Math.round(innerHeight * dpr / ROWS));
@@ -479,7 +491,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     try { render0(); } finally { U.value = tilt; camera.position.copy(keep); camera.updateMatrixWorld(); }
   };
 
-  // ---------------------------------------------------------------- every frame, after the engine's own visual update
+  // --- every frame, after the engine's own visual update
   function update(dt) {
     camFrame(); updateActors(dt); updateProps(); updateGround(); updateFx(dt);
     if (G.on && !G.detail && window.EGDetail) for (const S of EGDetail.sets) S.mesh.visible = false;
@@ -500,11 +512,12 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     return { anim: R.anim || R.name, dir: R.dir, cell: c, row: M ? Math.floor(c / M.cols) : -1, col: M ? c % M.cols : -1, flip: !!R.flip, visible: R.m.visible, x: R.m.position.x, y: R.m.position.y, z: R.m.position.z, w: R.w, h: R.h, mesh: R.m };
   }
   // EG.fx(key, { pos | follow | from + to, scale, tint }): play a flipbook of CONTENT.sprites.fx (an engine key or custom:<name>) at a point
-  // ({ x, y, z } or [x, y, z]), on an object with .pos (looped until its .dead), or stretched from one point to another
+  // ({ x, y, z } or [x, y, z]), on an object with .pos (looped until its .dead), or stretched from one point to another; ground: true lays it flat on the ground
   const vec = (p) => (Array.isArray(p) ? new T.Vector3(p[0], p[1], p[2]) : new T.Vector3(p.x, p.y || 0, p.z));
+  const FLAT = { scale: { x: 1 } };
   function fx(key, o = {}) {
     if (!fxCfg[key]) { warn('EG.fx：CONTENT.sprites.fx 沒有 ' + key + '（或圖集讀不到），略過'); return null; }
-    const q = { scale: o.scale, tint: o.tint }; if (o.follow && o.follow.pos) q.follow = o.follow; else if (o.from && o.to) q.beam = [vec(o.from), vec(o.to)]; else if (o.pos) q.pos = vec(o.pos); else return null;
+    const q = { scale: o.scale, tint: o.tint, ground: o.ground === true ? FLAT : null }; if (o.follow && o.follow.pos) q.follow = o.follow; else if (o.from && o.to) q.beam = [vec(o.from), vec(o.to)]; else if (o.pos) q.pos = vec(o.pos); else return null;
     return spawn(key, q);
   }
   if (state.active) { EG.pose = pose; EG.fx = fx; }

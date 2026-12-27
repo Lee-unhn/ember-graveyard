@@ -9,7 +9,7 @@
 // the module when no new parameter is set, and tests/spellkit.spec.js on a page with the test CONTENT.spellkit.
 // Then the scene switch (EG.enterScene, tests/scene.spec.js) on the demo page, the look page with the test atlases and the spellkit page.
 // Then the engine fields of DEVLOG #55 (tests/fields.spec.js) on the demo page and on a page with every new field set.
-//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only [--scene-mode=demo|look|spellkit]] [--fields-only]
+//   node tests/unit.mjs [--url=https://...] [--sprites-only] [--look-only] [--spellkit-only] [--scene-only [--scene-mode=demo|look|spellkit]] [--fields-only [--fields-mode=demo|set|look]]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit, fieldsInit } from './lib/browser.mjs';
@@ -18,6 +18,7 @@ import { ROOT, serve, openPage, reporter, spriteInit, lookInit, spellkitInit, fi
 const live = (process.argv.find((a) => a.startsWith('--url=')) || '').slice(6);
 const spritesOnly = process.argv.includes('--sprites-only'), lookOnly = process.argv.includes('--look-only'), kitOnly = process.argv.includes('--spellkit-only'), sceneOnly = process.argv.includes('--scene-only'), fieldsOnly = process.argv.includes('--fields-only');
 const sceneMode = (process.argv.find((a) => a.startsWith('--scene-mode=')) || '').slice(13);   // with --scene-only: just that scene page (tests/scene-mutations.mjs)
+const fieldsMode = (process.argv.find((a) => a.startsWith('--fields-mode=')) || '').slice(14);   // with --fields-only: just that page (tests/field-mutations.mjs)
 const rep = reporter('unit');
 const srv = live ? null : await serve();
 const url = live || `http://127.0.0.1:${srv.address().port}/index.html`;
@@ -235,6 +236,7 @@ if (!live && !spritesOnly && !lookOnly && !kitOnly && !fieldsOnly || sceneOnly) 
 if (!live && !spritesOnly && !lookOnly && !kitOnly && !sceneOnly || fieldsOnly) {
   for (const [mode, init, ready, min] of [['demo', '', 'true', 1], ['set', fieldsInit() + '\n' + spellkitInit(), 'window.EGSprites && EGSprites.state.ready && window.EGSpellkit && EGSpellkit.state.on', 1],
     ['look', lookInit({ bands: { bloom: 4, fog: 5, mist: 3, halo: 3 } }, { sprites: {} }), 'window.EGSprites && EGSprites.state.ready && window.EGLook && EGLook.state.on', 1]]) {
+    if (fieldsMode && fieldsMode !== mode) continue;
     const q = await openPage(url, { init });
     try {
       rep.ok(await q.waitFor(`!document.querySelector('#go').disabled && window.EGChar && (EGChar.state.ready || EGChar.state.failed) && ${ready}`, 60000), `fields(${mode}): page booted`);

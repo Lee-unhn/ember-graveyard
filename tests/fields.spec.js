@@ -304,13 +304,14 @@ window.__runFields = async (mode) => {
     S.fog = new THREE.FogExp2(0x000000, .04); const f = new THREE.Mesh(new THREE.PlaneGeometry(4, 400), m); f.rotation.x = -Math.PI / 2; f.position.set(0, -1, -200); S.add(f); cam.lookAt(0, -1, -30);
     const px = offscreen(4, 128, () => renderer.render(S, cam)); m.dispose(); f.geometry.dispose(); const col = []; for (let y = 0; y < 128; y++) col.push(px[(y * 4 + 1) * 4]); return levels(col, 1); };
   // the post-effect final pass over a black picture with a 0..1 bloom ramp, every other effect neutral
-  const bloomLevels = () => { const U = EGPost.finalMat.uniforms, keep = {}, ramp = new Uint8Array(256 * 4); for (let i = 0; i < 256; i++) ramp.set([i, i, i, 255], i * 4);
+  const bloomPx = (rgb) => { const U = EGPost.finalMat.uniforms, keep = {}, ramp = new Uint8Array(256 * 4); for (let i = 0; i < 256; i++) ramp.set([...rgb(i), 255], i * 4);
     const tex = (d, w) => { const t = new THREE.DataTexture(d, w, 1, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
     const black = tex(new Uint8Array([0, 0, 0, 255]), 1), bl = tex(ramp, 256), set = { tMain: black, tSoft: black, tBloom: bl, uBloom: 1, uTilt: 0, uSat: 1, uCon: 1, uVig: 0, uExp: 1, uCA: 0 };
     for (const k in set) { keep[k] = U[k].value; U[k].value = set[k]; } const t0 = U.uTint.value.clone(); U.uTint.value.set(1, 1, 1);
     const S = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), EGPost.finalMat); q.frustumCulled = false; S.add(q);
-    try { return levels(offscreen(256, 1, () => renderer.render(S, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)))); }
+    try { return offscreen(256, 1, () => renderer.render(S, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1))); }
     finally { for (const k in keep) U[k].value = keep[k]; U.uTint.value.copy(t0); black.dispose(); bl.dispose(); q.geometry.dispose(); } };
+  const bloomLevels = () => levels(bloomPx((i) => [i, i, i]));
   const mistLevels = () => { if (!EGMist.sheets.length) EGMist.update(); vis(1); const cv = EGMist.sheets[0].m.material.map.image; return levels(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.subarray(3), 4); };
   test('bands: without CONTENT.look the bloom, the fog and the mist stay smooth gradients', () => {
     fresh(); ok(fogLevels() > 20, 'fog: many levels (' + fogLevels() + ')'); ok(bloomLevels() > 60, 'bloom: many levels (' + bloomLevels() + ')'); ok(mistLevels() > 60, 'mist: many alpha levels');
@@ -322,6 +323,191 @@ window.__runFields = async (mode) => {
     ok(EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { fog: 1 } })).length > 0 && EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { mist: 2.5 } })).length > 0
       && EGLook.validate(Object.assign({}, EGLook.cfg, { bands: { dither: 2 } })).length > 0, 'bad bands refused');
   }, 'look');
+
+  // ---------------------------------------------------------------- 16. follow-ups to the fields above (DEVLOG section 9)
+  test('glow fade: with pixel tiles a cell that starts glowing goes from the tile it showed to the new one over >= 0.3 s; its neighbours\' dithered sides too', () => {
+    const G = EGSprites.ground, S = G.S, E0 = G.edges, avg = (i) => { let s = 0; const x = i % GN * S, y = (GN - 1 - Math.floor(i / GN)) * S; for (let r = 0; r < S; r++) for (let k = 0; k < S; k++) { const o = ((y + r) * G.TS + x + k) * 4; s += G.data[o] - G.data[o + 2]; } return s / (S * S); };
+    const out = mid + 3, far = (u, a, b) => (u - a) / (b - a);   // out: a soil cell beside the 5 x 5 block (its west column shows the block's tile)
+    try { fresh(); block(TER.SOIL); vis(1); const a = avg(mid), ao = avg(out); block(TER.LAVA); vis(1); const b = avg(mid), bo = avg(out); ok(Math.abs(b - a) > 8 && Math.abs(bo - ao) > .5, 'control: the lava tile differs from soil at once, inside and on the side: ' + [a, b, ao, bo].map((v) => v.toFixed(1)).join());
+      block(TER.SOIL); vis(1); EG.reduceFlashing(true); block(TER.LAVA); const r = [], ro = []; for (let f = 0; f < 45; f++) { vis(1); r.push(far(avg(mid), a, b)); ro.push(far(avg(out), ao, bo)); }
+      for (const [n, q, tol] of [['cell', r, .05], ['side', ro, .2]]) { ok(q[0] < .1, n + ' starts at the old tile: ' + q[0].toFixed(3)); ok(q.every((x, k) => !k || x >= q[k - 1] - tol / 5), n + ' never goes back'); near(q.at(-1), 1, .001, n + ' ends at the new tile');
+        const t80 = q.findIndex((x) => x >= .8) / 60; ok(t80 >= .3 && t80 <= .4, n + ' reaches 80 % after ' + t80.toFixed(2) + ' s'); }
+      block(TER.SOIL); vis(1); eq(avg(mid), a, 'glow gone: the old tile at once'); G.edges = null; block(TER.LAVA); vis(1); eq(avg(mid), a, 'hard sides: starts at the old tile too'); vis(30); eq(avg(mid), b, 'and ends at the new one'); }
+    finally { G.edges = E0; G.shown.fill(-1); fresh(); }
+  }, 'set');
+  test('glow fade: a cell that changes to another glowing terrain half way goes on from what it shows, over the full time', () => {
+    const G = EGSprites.ground, S = G.S, px = (i) => { const x = i % GN * S, y = (GN - 1 - Math.floor(i / GN)) * S, o = []; for (let r = 0; r < S; r++) for (let k = 0; k < S; k++) for (let a = 0; a < 3; a++) o.push(G.data[((y + r) * G.TS + x + k) * 4 + a]); return o; }, diff = (a, b) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
+    const cells = { inside: mid, border: mid + 2, neighbour: mid + 3 }, all = () => Object.fromEntries(Object.entries(cells).map(([n, i]) => [n, px(i)]));
+    try { EG.glowFade({ secs: 2, max: .5 }); fresh(); block(TER.SOIL); vis(1); block(TER.LAVA); vis(1); const lava = all(); block(TER.SOIL); vis(1); EG.reduceFlashing(true); block(TER.BLOOD); vis(1); vis(30); near(egGA[mid], .25, .01, 'a quarter in');
+      const a = all(); block(TER.LAVA); vis(1); const b = all(); vis(1); const c = all(); for (const n in cells) { ok(diff(a[n], b[n]) <= 1, n + ': nothing moves in the frame of the change: ' + diff(a[n], b[n])); ok(diff(b[n], c[n]) <= 4, n + ': no jump in the next: ' + diff(b[n], c[n])); }
+      vis(59); near(egGA[mid], .5, .01, 'half way after half the time'); vis(62); eq(egGA[mid], 1, 'done after the full time'); for (const n in cells) ok(diff(all()[n], lava[n]) === 0, n + ': ends at the new tile'); }
+    finally { EG.glowFade(true); G.shown.fill(-1); fresh(); }
+  }, 'set');
+  const cellPx = (i) => Array.from(EGLook.cellTex.image.data.subarray(((GN - 1 - Math.floor(i / GN)) * GN + i % GN) * 4).slice(0, 4));
+  test('glow fade: CONTENT.look\'s terrain tint and glow fade in the same way, to at most max; without EG.glowFade they change at once', () => {
+    fresh(); block(TER.SOIL); vis(1); const a = cellPx(mid), b = EGLook.cellOfT[TER.FIRE]; ok(a[0] < b[0] && b[3] > 200, 'soil is tinted, fire glows');
+    EG.reduceFlashing(true); block(TER.FIRE); vis(1); eq(cellPx(mid).join(), b.join(), 'glowFade off: at once'); block(TER.SOIL); vis(1);
+    try { EG.glowFade(true); block(TER.FIRE); const r = []; for (let f = 0; f < 45; f++) { vis(1); r.push(cellPx(mid)); }
+      eq(r[0].join(), a.join(), 'starts at the old cell'); near(r.at(-1)[3], b[3] * .5, 1, 'the glow ends at max 0.5'); eq(r.at(-1)[0], b[0], 'the tint ends at its own');
+      ok(r.findIndex((p) => p[3] >= b[3] * .4) / 60 >= .3 && r.findIndex((p) => p[0] >= a[0] + (b[0] - a[0]) * .8) / 60 >= .3, 'both take >= 0.3 s to 80 %');
+      EG.reduceFlashing(false); vis(1); eq(cellPx(mid).join(), b.join(), 'flashing back: full at once'); EG.reduceFlashing(true); vis(1); near(cellPx(mid)[3], b[3] * .5, 1, 'reduced again: a lit cell drops to max'); }
+    finally { EG.glowFade(false); fresh(); }
+  }, 'look');
+  test('glow fade: on the screen (pixel tiles and night look together) ground that starts to glow takes >= 0.3 s to 80 % of its brightness', () => {
+    const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, v = new THREE.Vector3();
+    const run = (reduced) => { fresh(); const cells = []; for (let x = -3; x <= 3; x++) for (let z = -5; z <= -3; z++) cells.push(cellOf(x + .5, z + .5)); for (const i of cells) setT(i, TER.SOIL); EG.reduceFlashing(reduced); vis(2);
+      const lum = () => { EGPost.render(); renderer.setRenderTarget(null); const W1 = gl.drawingBufferWidth, H1 = gl.drawingBufferHeight, px = new Uint8Array(W1 * H1 * 4); gl.readPixels(0, 0, W1, H1, gl.RGBA, gl.UNSIGNED_BYTE, px); let s = 0, n = 0;
+        for (let x = -2.4; x <= 2.5; x += .4) for (let z = -4.4; z <= -3.4; z += .25) { v.set(x, 0, z).project(camera); const o = (Math.round((v.y + 1) / 2 * H1) * W1 + Math.round((v.x + 1) / 2 * W1)) * 4; s += .2126 * px[o] + .7152 * px[o + 1] + .0722 * px[o + 2]; n++; } return s / n; };
+      const a = lum(); for (const i of cells) setT(i, TER.FIRE); const r = []; for (let f = 0; f < 32; f++) { vis(1); r.push(lum()); } return { a, r, t80: r.findIndex((x) => x >= a + (Math.max(...r) - a) * .8) / 60 * 1000, peak: Math.max(...r) }; };
+    try { EG.glowFade(true); const n = run(false), q = run(true); window.__glowScreen = { normal: n, reduced: q }; ok(n.peak - n.a > 8, 'control: the fire is brighter than the soil: ' + n.a.toFixed(1) + ' -> ' + n.peak.toFixed(1));
+      ok(q.t80 >= 300, 'reduced: 80 % after ' + q.t80.toFixed(0) + ' ms'); ok((q.r[0] - q.a) / (q.peak - q.a) < .15, 'reduced: the first frame is still dark'); }
+    finally { EG.glowFade(false); fresh(); } void W; void H;
+  }, 'look');
+  test('screen random numbers: sparks and steam from hot ground (emitHot) draw none of the game numbers; resetTerrain drops their leftover fraction', () => {
+    const was = EG.visualRandom(), draw = () => { hot.length = 0; for (const [x, t] of [[2, TER.FIRE], [4, TER.LAVA], [6, TER.STEAM], [8, TER.WISP]]) { const i = cellOf(x, 2); TT[i] = t; hot.push(i); } emitHot.acc = 0; EG.seed(77); const x = Math.random(); EG.seed(77); emitHot(1); const same = Math.random() === x; EG.seed(null); return same; };
+    try { fresh(); EG.visualRandom(false); ok(!draw(), 'control: off, they draw game numbers'); fresh(); EG.visualRandom(true); ok(draw(), 'on: the game sequence is untouched');
+      hot.length = 0; hot.push(cellOf(2, 2)); emitHot.acc = 0; emitHot(.1); near(emitHot.acc, .4, 1e-9, 'a fraction is left over'); resetTerrain(); eq(emitHot.acc, 0, 'resetTerrain drops it'); }
+    finally { EG.visualRandom(was); fresh(); }
+  });
+  test('projectile events: clearWorld (restart, new game) reports each projectile in flight once, with why clear', () => {
+    fresh(); const L = projLog(() => { releaseCast({ id: 'fire', target: V(-20, 0), k: { id: 'fire', n: 12, mul: 1 } }); releaseCast({ id: 'bolt', target: V(20, 0), k: { id: 'bolt', n: 13, mul: 1 } }); step(2); clearWorld(); clearWorld(); });
+    const sp = L.filter((x) => x[0] === 'spawn'), en = L.filter((x) => x[0] === 'end'); eq(sp.length, spellP('fire').shots + 1, 'spawned'); eq(en.length, sp.length, 'one end each'); ok(en.every((x) => x[4] === 'clear' && x[1].dead), 'why clear, and dead'); eq(projs.length, 0, 'none left');
+  });
+  const OBJ = ['meteor', 'burn', 'rite'], objLog = (fn) => { const L = [], on = OBJ.flatMap((n) => [[n + 'Spawn', (x) => L.push({ n, e: 'spawn', o: x[n], x })], [n + 'End', (x) => L.push({ n, e: 'end', o: x[n], x })]]);
+    for (const [n, f] of on) EG.on(n, f); try { fn(); } finally { for (const [n, f] of on) EG.off(n, f); } return L; };
+  const ends = (L, n) => L.filter((x) => x.n === n && x.e === 'end').map((x) => x.x.why).join(), paired = (L) => L.filter((x) => x.e === 'spawn').every((s) => L.filter((x) => x.e === 'end' && x.o === s.o).length === 1);
+  test('meteor, burn and rite events: each reports one spawn and one end (land, expire) with its cast record and place', () => {
+    fresh(); let L = objLog(() => { egCur = { id: 'meteor', n: 21, mul: 1 }; dropMeteor(V(5, -6), 1, 0); egCur = null; step(330); });
+    eq(L.map((x) => x.n + ':' + x.e + ':' + (x.x.why || '')).join(), 'meteor:spawn:,meteor:end:land,burn:spawn:,burn:end:expire', 'a single meteor, in order'); ok(paired(L), 'each ends once'); ok(L.every((x) => x.x.cast && x.x.cast.n === 21), 'cast record');
+    ok(L.every((x) => Math.abs(x.x.x - 5) < 1e-6 && Math.abs(x.x.z + 6) < 1e-6), 'the landing point');
+    for (const k of [0, 1]) { fresh(); if (k && window.EGSpellkit && EGSpellkit.state.on) EG.setSpellParams('blood', { focus: true });   // k 1: kit/spellkit.js runs the rite
+      L = objLog(() => { egCur = { id: 'blood', n: 22, mul: 1 }; startBlood(); egCur = null; step(220); }); EG.resetSpellParams();
+      eq(L.map((x) => x.n + ':' + x.e + ':' + (x.x.why || '')).join(), 'rite:spawn:,rite:end:expire', 'a blood rite'); ok(paired(L) && L.every((x) => x.x.cast.n === 22), 'one end, cast record'); }
+  });
+  test('meteor, burn and rite events: clearEffects and clearWorld end them with why clear, once; the blood bolts of a cleared rite are dead', () => {
+    for (const clear of [() => EG.clearEffects(), () => clearWorld()]) { fresh(); story.tier = {}; let B = [];
+      const L = objLog(() => { addBurn(V(3, 3), 2, 5); startBlood(); step(60); dropMeteor(V(-4, 4), 1, 0); step(3); B = rites[0].bolts.slice(); ok(B.length > 0 && B.some((b) => !b.dead), 'bolts circling'); clear(); clear(); });
+      for (const n of OBJ) eq(ends(L, n), 'clear', n); ok(paired(L), 'each once'); ok(B.every((b) => b.dead), 'every blood bolt is dead'); }
+  });
+  test('EG.fx ground: true lays the flipbook flat on the ground, at a point, on an object or stretched; without it nothing changes', () => {
+    fresh(); const up = new THREE.Vector3(0, 0, 1), n = (f) => up.clone().set(0, 0, 1).applyQuaternion(f.m.quaternion), a = EG.fx('custom:spark', { pos: [3, 2, -4], ground: true, scale: 2.5 }); vis(1);
+    near(n(a).y, 1, 1e-6, 'faces straight up'); eq([a.m.position.x, +a.m.position.y.toFixed(3), a.m.position.z].join(), '3,0.06,-4', 'on the ground whatever y'); a.m.geometry.computeBoundingBox(); const bb = a.m.geometry.boundingBox; near(bb.max.x - bb.min.x, 5, 1e-6, 'size x scale metres wide');
+    const o = { pos: V(1, 1), dead: false }, b = EG.fx('custom:spark', { follow: o, ground: true }); o.pos.x = 6; vis(1); ok(n(b).y > .999 && b.m.position.x === 6, 'follows its object, flat'); o.dead = true;
+    const c = EG.fx('custom:spark', { from: [0, 1, 0], to: [6, 1, 0], ground: true }), P = c.m.geometry.attributes.position, pt = [0, 1, 2, 3].map((k) => [P.getX(k), P.getY(k), P.getZ(k)]); ok(pt.every((p) => Math.abs(p[1] - .06) < 1e-6), 'stretched: all four corners on the ground'); near(pt[2][2] - pt[0][2], 2, 1e-6, 'its own width across, the top of the picture towards -z');
+    const d = EG.fx('custom:spark', { pos: [3, 2, -4] }); ok(Math.abs(d.m.quaternion.dot(camera.quaternion)) > .9999 && d.m.position.y === 2, 'control: without ground it faces the camera');
+  }, 'set');
+  test('bands: bloom steps keep the hue: a coloured ramp has the same few levels and no band changes colour', () => {
+    fresh(); const px = bloomPx((i) => [i, i * .6, i * .3]), lit = []; for (let i = 0; i < px.length; i += 4) if (px[i] > 8) lit.push([px[i], px[i + 1] / px[i], px[i + 2] / px[i]]);
+    ok(lit.length > 100, 'most of the ramp is lit'); ok(lit.every((p) => p[1] > .45 && p[1] < .75 && p[2] > .2 && p[2] < .45), 'green / red about 0.6, blue / red about 0.3 in every band: ' + JSON.stringify(lit.find((p) => !(p[1] > .45 && p[1] < .75 && p[2] > .2 && p[2] < .45))));
+    const reds = lit.map((p) => p[0]).filter((v, k, L) => !k || Math.abs(v - L[k - 1]) > 6); ok(reds.length <= 4, 'at most 4 steps: ' + reds.join());
+  }, 'look');
+
+  // ---------------------------------------------------------------- 17. screens that must not overlap, Tab, numbers carried over (DEVLOG section 10)
+  const Q = (s) => document.querySelector(s), shown = (s) => !Q(s).hidden, SAVE = localStorage.getItem(SAVE_KEY);
+  const act = (i) => { fresh(); Object.assign(story, { on: true, act: i, phase: 'goto', actT0: time, actKills0: 0, actTk0: 0, actLoot0: 0, t0: time }); for (const a of ACTS) if (a.dlg) story.seen.add(a.dlg); player.pos.set(TOWERS[i].x, 0, TOWERS[i].z); };
+  const noFoe = () => { for (const e of enemies) { e.T = Object.assign({}, e.T, { dmg: 0, speed: 0 }); } };
+  const hurts = () => { const h = player.hp; hurtPlayer(7, '測試'); const d = h - player.hp; player.hp = h; return d === 7; };
+  const done = () => { while (dlg) { dlg.then = null; endDialog(); } resultThen = null; Q('#ending').hidden = true; Q('#dead').hidden = true; story.on = false; story.phase = 'idle'; TOWERS.forEach((T) => { setTowerLit(T, false); }); fresh(); if (SAVE === null) localStorage.removeItem(SAVE_KEY); else localStorage.setItem(SAVE_KEY, SAVE); };
+  const boss = () => { fresh(); story.on = true; story.act = ACTS.length - 1; story.t0 = time; player.pos.set(0, 0, 14); startBoss(); story.boss.T = Object.assign({}, story.boss.T, { speed: 0, dmg: 0 }); return story.boss; };
+  test('no harm from the moment a tower is lit until the next act starts fighting', () => {
+    try { act(0); ok(hurts(), 'control: hurt on the way to the tower'); igniteTower(TOWERS[0]); hurtPlayer(1e9, '測試'); ok(player.alive, 'a deadly hit right after lighting does nothing');
+      step(80); ok(shown('#result'), 'the act result opens'); ok(player.alive && !shown('#dead'), 'and nothing else'); ok(!hurts(), 'safe behind the result'); closeResult(); while (dlg) endDialog(); eq(story.phase, 'fight', 'act 2 is on'); ok(hurts(), 'hurt again once the next act fights'); }
+    finally { done(); }
+  });
+  test('no harm after the last tower until the boss fight starts', () => {
+    try { act(ACTS.length - 1); igniteTower(TOWERS[ACTS.length - 1]); step(80); closeResult(); ok(!hurts(), 'safe'); while (dlg) endDialog(); eq(story.phase, 'boss', 'boss fight'); ok(hurts(), 'hurt again'); } finally { done(); }
+  });
+  test('the boss falls: its shock wave is gone, nothing hurts the mage, the ending opens alone', () => {
+    try { const b = boss(); b.shockT = 0; step(20); ok(shocks.length > 0, 'setup: a wave is out'); ok(hurts(), 'control: hurt in the fight'); const m = shocks[0].mesh; killEnemy(b); step(1); eq(shocks.length, 0, 'wave gone'); ok(!m.parent, 'and out of the scene'); hurtPlayer(1e9, '測試'); ok(player.alive, 'nothing hurts');
+      step(200); eq(dlg && dlg.id, EG_FLOW.down, 'the words after the fall'); while (dlg) endDialog(); ok(shown('#ending') && !shown('#dead'), 'ending alone'); hurtPlayer(1e9, '測試'); ok(player.alive, 'nor behind the ending'); }
+    finally { done(); }
+  });
+  test('the boss falls to a spell of a mage who is already down: no words over the death screen, retry goes on to them', () => {
+    try { const b = boss(); hurtPlayer(1e9, '測試'); ok(!player.alive, 'down'); killEnemy(b); step(200); eq(dlg, null, 'no dialogue'); ok(!shown('#ending'), 'no ending'); restart(); eq(dlg && dlg.id, EG_FLOW.down, 'after the retry'); } finally { done(); }
+  });
+  for (const [way, go] of [['the title and a new game', () => { goTitle(); startStory(0); }], ['a retry', () => restart()], ['continue', () => { writeSave(1); goTitle(); Q('#goContinue').onclick(); }], ['free play', () => { goTitle(); startFree(); }]])
+    test('no harm ends with ' + way, () => {
+      for (const lit of [true, false]) try { if (lit) { act(1); igniteTower(TOWERS[1]); } else killEnemy(boss()); ok(!hurts(), 'setup: safe'); if (!lit && way === 'a retry') continue;   // a retry after the fall goes to the ending
+        go(); while (dlg) endDialog(); ok(player.alive && hurts(), 'hurt again (' + (lit ? 'tower' : 'boss') + ')'); } finally { done(); }
+    });
+  test('half health of the boss while the mage is down: no dialogue; a retry closes any open dialogue and drops what follows it', () => {
+    try { const b = boss(); hurtPlayer(1e9, '測試'); b.hp = b.maxhp * .4; step(3); eq(dlg, null, 'silent'); restart(); eq(dlg, null, 'still silent'); story.boss.hp = story.boss.maxhp * .4; step(1); eq(dlg && dlg.id, EG_FLOW.half, 'control: standing, it plays');
+      let n = 0; dlg.then = () => n++; restart(); eq(dlg, null, 'closed by the retry'); ok(Q('#dialog').hidden && !paused, 'box shut, game on'); eq(n, 0, 'the follow-up is dropped'); }
+    finally { done(); }
+  });
+  test('Tab opens the bag only while playing; on the title, pause, settings, death and ending screens the key is left to the browser', () => {
+    const tab = () => { const e = new KeyboardEvent('keydown', { code: 'Tab', bubbles: true, cancelable: true }); window.dispatchEvent(e); const r = (e.defaultPrevented ? 'taken' : 'free') + (shown('#inv') ? '+bag' : ''); if (shown('#inv')) toggleInv(); return r; };
+    try { fresh(); eq(tab(), 'taken+bag', 'control: playing'); togglePause(true); eq(tab(), 'free', 'pause'); openSub('settings', 'pause'); eq(tab(), 'free', 'settings'); backSub('settings'); togglePause(false);
+      hurtPlayer(1e9, '測試'); eq(tab(), 'free', 'down'); fresh(); EG.pause(true, 'test'); eq(tab(), 'free', 'held by an extension'); EG.pause(false, 'test'); story.on = true; story.t0 = time; showEnding(); eq(tab(), 'free', 'ending'); done(); goTitle(); eq(tab(), 'free', 'title'); }
+    finally { EG.pause(false, 'test'); done(); Q('#intro').hidden = true; titleMode(false); }
+  });
+  test('the wave of free play does not make story monsters hit harder', () => {
+    try { fresh(); wave = 10; startStory(0); while (dlg) endDialog(); const e = still(mon('spider', 0, 0)); e.T.dmg = 6; e.pos.set(player.pos.x + .9, 0, player.pos.z); e.atk = 0; for (const o of enemies) if (o !== e) o.alive = false; const h = player.hp; logic(1 / 60); near(h - player.hp, 6, .1, 'one bite'); } finally { done(); }
+  });
+  test('the ending counts terrain kills over the whole run; terrainKills itself still starts over with every reset', () => {
+    try { startStory(0); while (dlg) endDialog(); const kill = (n, kind) => { for (let k = 0; k < n; k++) dealDamage(mon('spider', 5, 5, 1), 1e6, kind); };
+      const k0 = player.kills; eq(k0, 0, 'a new run'); kill(8, 'terrain'); kill(2, 'fire'); eq(terrainKills, 8, 'so far'); hurtPlayer(1e9, '測試'); restart(); eq(terrainKills, 0, 'the engine counter starts over'); kill(1, 'terrain'); kill(1, 'fire');
+      showEnding(); ok(/擊倒 12 隻・地形擊殺 9（75%）/.test(Q('#endSub').textContent), Q('#endSub').textContent); startStory(0); while (dlg) endDialog(); kill(1, 'terrain'); showEnding(); ok(/擊倒 1 隻・地形擊殺 1（100%）/.test(Q('#endSub').textContent), 'a new run counts from 0: ' + Q('#endSub').textContent); }
+    finally { done(); }
+  });
+
+  test('the words at half health open: the same frame does not hurt any more; after them the fight goes on', () => {
+    try { const b = boss(); b.T = Object.assign({}, b.T, { dmg: 50 }); player.hp = 10; b.hp = b.maxhp * .49; b.atk = 0; b.shockT = 99; b.pos.set(player.pos.x, 0, player.pos.z - b.radius - .6); logic(1 / 60);
+      eq(dlg && dlg.id, EG_FLOW.half, 'setup: the words are open'); ok(player.alive && player.hp >= 10, 'still standing'); while (dlg) endDialog(); b.atk = 0; logic(1 / 60); ok(!player.alive, 'control: the next bite counts'); } finally { done(); }
+  });
+  test('lava while nothing hurts is not saved up for the next act', () => {
+    try { act(0); igniteTower(TOWERS[0]); player.tacc = 2; for (const e of enemies) e.alive = false; const c = cellOf(player.pos.x, player.pos.z); TT[c] = TER.LAVA; updatePlayer(1 / 60); eq(player.tacc, 0, 'nothing saved'); story.phase = 'fight'; TT[c] = TER.LAVA; updatePlayer(1 / 60); ok(player.tacc > 0 && player.tacc < 1, 'control: counts from zero in the fight'); } finally { done(); }
+  });
+  test('minions swept away when the boss falls are not terrain kills, even if terrain hurt them last; a boss wave breaks nothing any more', () => {
+    try { const b = boss(), m = mon('spider', 20, 20, 50); m.T = Object.assign({}, m.T, { speed: 0, dmg: 0 }); dealDamage(m, 1, 'terrain'); eq(m.lastKind, 'terrain', 'setup'); const tk = story.tk || 0, t0 = terrainKills, k0 = player.kills;
+      const p = props.find((q) => q.kind === 'tomb' && q.state === 'up'); p.hp = 1e3; b.shockT = 0; step(1); const s = shocks[0]; ok(!!s, 'setup: a wave'); s.t = .3; s.x = p.x - (1 + 13 * .3 / 1.5); s.z = p.z; updateShocks(1e-6); eq(p.hp, 997, 'control: the wave front hits the stone');
+      killEnemy(b); updateShocks(1e-6); eq(p.hp, 997, 'not after the fall'); eq(shocks.length, 0, 'gone'); step(100); ok(!m.alive, 'swept away'); eq(player.kills, k0 + 2, 'both counted as kills'); eq(story.tk || 0, tk, 'not as terrain kills'); eq(terrainKills, t0, 'nor in terrainKills'); } finally { done(); }
+  });
+
+  // ---------------------------------------------------------------- 18. small states that outlived their moment (DEVLOG section 11)
+  const rec1 = (id) => ({ id, n: 1, mul: 1 }), frame = () => { const r = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; try { loop(); } finally { window.requestAnimationFrame = r; } };   // one turn of the page's own loop
+  test('a spell aimed at the feet flies the way the mage faces: closer than the hand, on the mage, and just past the hand', () => {
+    for (const id of ['fire', 'bolt']) for (const [x, z] of [[.3, 0], [0, 0], [.55, 0], [.8, .1], [1.5, 0]]) { fresh(); player.face = Math.PI / 2; releaseCast({ id, target: V(x, z), k: rec1(id) }); const v = projs.map((p) => p.vel);
+      ok(v.length > 0 && v.every((q) => q.x > .8 * Math.hypot(q.x, q.z) && Math.hypot(q.x, q.z) > 1), id + ' at ' + [x, z] + ': ' + v.map((q) => [q.x.toFixed(2), q.z.toFixed(2)])); near(projs[0].pos.x, .6, .01, 'leaves from the hand'); }
+    fresh(); player.face = 0; releaseCast({ id: 'bolt', target: V(6, 8), k: rec1('bolt') }); const q = projs[0].vel; near(q.x / q.z, .75, 1e-9, 'far away: straight along the line from the mage to the target'); fresh();
+  }, 'demo');
+  test('the hit flash of the killing blow runs out while the monster is dying', () => {
+    fresh(); const e = mon('lizard', 5, 5, 1); dealDamage(e, 1, 'fire'); logic(1 / 60); ok(e.mats.some((m) => m.emissive.r > m.userData.e0.r + .5), 'setup: lit by the hit'); dealDamage(e, 1e6, 'fire'); ok(e.flash > 0, 'the killing blow flashes');
+    step(9); ok(e.dying > 0 && enemies.includes(e), 'still dying'); ok(e.flash <= 0, 'flash over: ' + e.flash); ok(e.mats.every((m) => m.emissive.equals(m.userData.e0)), 'its own colours'); step(40); ok(!enemies.includes(e), 'gone as before');
+  }, 'demo');
+  test('burnt to death by lava: no step, no cast, no healing in that frame', () => {
+    const run = (hp) => { fresh(); TT[cellOf(0, 0)] = TER.LAVA; player.hp = hp; player.tacc = 3.999; lmb = true; keys[KB.right] = true; updatePlayer(1 / 60); lmb = false; keys[KB.right] = false; };
+    run(1000); ok(player.alive && player.hp < 1000 && player.pos.x > 0 && player.cast && cds.fire > 0, 'control: alive, the mage burns, walks and casts'); run(1); ok(!player.alive, 'dead'); eq(player.hp, 0, 'health'); eq(player.pos.x, 0, 'no step'); eq(cds.fire, 0, 'no cast'); eq(player.cast, null, 'nothing in hand'); fresh();
+  }, 'demo');
+  test('the step after a dialogue waits while EG.pause holds the game, runs once it is released, and is dropped by a retry or the title', () => {
+    let n = 0; const hold = () => EG.pause(true, 'test'), play = () => { playDialog(EG_FLOW.down, () => n++); endDialog(); };
+    try { fresh(); play(); eq(n, 1, 'nobody holds: at once, as before'); EG.on('dialogEnd', hold); play(); eq(n, 1, 'held'); frame(); eq(n, 1, 'still held a frame later'); EG.pause(false, 'test'); eq(n, 1, 'not inside the release'); frame(); eq(n, 2, 'the next frame'); frame(); eq(n, 2, 'only once');
+      for (const drop of [clearWorld, goTitle]) { fresh(); n = 0; play(); drop(); EG.pause(false, 'test'); running = true; frame(); eq(n, 0, 'dropped'); } }
+    finally { EG.off('dialogEnd', hold); EG.pause(false, 'test'); done(); Q('#intro').hidden = true; titleMode(false); }
+  }, 'demo');
+  for (const [way, go] of [['a retry right after a hit', () => restart()], ['pausing right after a hit, the title and a new game', () => { togglePause(true); goTitle(); startStory(0); }]])
+    test(way + ' takes the red rim away and starts no hurt pose', () => {
+      const red = () => /0?\.55\)/.test(Q('#vig').style.boxShadow);
+      try { act(0); hurtPlayer(1, '測試'); ok(red(), 'setup: red'); go(); while (dlg) endDialog(); ok(!red(), 'gone at once'); eq(player.hurtT, 0, 'no hurt pose'); player.maxhp = player.hp = 1e6; step(30); ok(!red(), 'and stays away'); hurtPlayer(1, '測試'); ok(red(), 'the next hit shows it again'); step(20); ok(!red(), 'which fades as before'); }
+      finally { done(); Q('#intro').hidden = true; titleMode(false); }
+    }, 'demo');
+  test('a terrain chain that starts over takes the old ×N away at once', () => {
+    fresh(); const e = mon('spider', 9, 9); onTerrainKill(e); onTerrainKill(e); ok(shown('#chainTag'), 'setup: ×2'); time += 1.3; onTerrainKill(e); eq(chainN, 1, 'starts over'); ok(!shown('#chainTag'), 'tag gone'); onTerrainKill(e); ok(shown('#chainTag') && /2/.test(Q('#chainTag').textContent), '×2 again'); fresh();
+  }, 'demo');
+  test('continue when the save is gone or broken: stays on the title, says so, offers no continue; no new game', () => {
+    let started = 0; const f = () => started++; EG.on('newGame', f); EG.on('continueGame', f);
+    try { for (const bad of [null, '{oops', '{"v":1,"act":99}']) { fresh(); writeSave(1); goTitle(); ok(shown('#goContinue'), 'setup: offered'); if (bad === null) localStorage.removeItem(SAVE_KEY); else localStorage.setItem(SAVE_KEY, bad); Q('#msg').textContent = ''; Q('#goContinue').focus(); Q('#goContinue').onclick();
+        eq(started, 0, 'nothing started'); ok(!running && shown('#intro') && !shown('#goContinue'), 'title without continue'); ok(/存檔/.test(Q('#msg').textContent) && Q('#msg').style.opacity === '1', 'a note'); ok(+getComputedStyle(Q('#msg')).zIndex > +getComputedStyle(Q('#intro')).zIndex, 'above the title screen'); eq(document.activeElement && document.activeElement.id, 'goStory', 'the keyboard goes on from new game'); } }
+    finally { EG.off('newGame', f); EG.off('continueGame', f); done(); Q('#intro').hidden = true; titleMode(false); }
+  }, 'demo');
+  test('settings: each saved field is checked against its own range; a bad one takes the default, the good ones stay', async () => {
+    const key = EG_KEY('eg-settings'), was = localStorage.getItem(key), src = (await (await fetch('kit/systems.js')).text()).split('\n').find((l) => l.startsWith('try{const s=JSON.parse(localStorage.getItem(EG_KEY('));
+    const load = (json) => { localStorage.setItem(key, json); const o = Object.assign({}, SET_DEFAULT); new Function('SET', src)(o); return o; }, D = SET_DEFAULT;
+    try { const a = load('{"master":1e400,"music":100,"sfx":0.25,"voice":-1,"bright":9,"subSize":1.6,"particles":"ultra","fx":"low","reduceShake":true,"lootShapes":0}');
+      eq(JSON.stringify(a), JSON.stringify(Object.assign({}, D, { sfx: .25, subSize: 1.6, fx: 'low', reduceShake: true })), 'bad ones default, good ones kept'); const g = { fx: 'low', bright: 2.5, master: 0, music: 1, sfx: 0, voice: .05, particles: 'mid', reduceShake: true, subSize: .8, lootShapes: false };
+      eq(JSON.stringify(load(JSON.stringify(g))), JSON.stringify(g), 'every value the sliders can give is kept'); }
+    finally { if (was === null) localStorage.removeItem(key); else localStorage.setItem(key, was); }
+  }, 'demo');
 
   // ---------------------------------------------------------------- 5. sound routes
   // record every connect() made while fn runs: which node feeds which, and the gain each gain node starts at
@@ -346,6 +532,62 @@ window.__runFields = async (mode) => {
       ok(!EG.sfxRoute('hurt', 'loud') && !EG.sfxVolume('ui', -1) && !EG.sfxVolume('nope', 1), 'refused'); }
     finally { EG.sfxRoute('hurt', 'fx'); EG.sfxVolume('fx', 1); }
   });
+
+  test('the chain tag is shown for as long as the chain can go on, 1.2 s', () => {
+    try { fresh(); const e = mon('spider', 9, 9); onTerrainKill(e); onTerrainKill(e); time += 1.15; updateTerrain(1e-6); ok(shown('#chainTag'), 'still counting'); onTerrainKill(e); eq(chainN, 3, 'and it does go on'); time += 1.25; updateTerrain(1e-6); ok(!shown('#chainTag'), 'gone'); onTerrainKill(e); eq(chainN, 1, 'starts over'); } finally { fresh(); }
+  }, 'demo');
+  test('terrain finishes a boss that has less health left than one portion of terrain damage', () => {
+    try { const b = boss(); TT[cellOf(b.pos.x, b.pos.z)] = TER.FIRE; const m = TP[TER.FIRE].ed * 2; b.hp = 5; b.tacc = 0; terrainEffects(b, 4 / m); ok(b.alive, 'setup: 4 of 5'); terrainEffects(b, 1.5 / m); ok(!b.alive, 'down at 5.5 of 5');
+      const c = boss(); TT[cellOf(c.pos.x, c.pos.z)] = TER.FIRE; c.tacc = 0; const h = c.hp; terrainEffects(c, 11 / m); eq(c.hp, h, 'a healthy one: nothing below 12'); terrainEffects(c, 2 / m); near(h - c.hp, 13, .01, 'then the whole portion'); } finally { done(); }
+  }, 'demo');
+  // rock tiles: a square grid patch of radius R around (0, 0) on bare soil
+  const rock = (R, T = TER.OBSID) => { TT.fill(TER.SOIL); for (let i = 0; i < GN * GN; i++) { const c = cellCenter(i); if (Math.hypot(c.x, c.z) <= R) TT[i] = T; } };
+  const inRock = (p) => TP[tileAt(p.x, p.z)].solid;
+  test('rock that hardens around someone lets them out: standing or walking, any patch size, body and frame rate; one way at a time, no jump', () => {
+    try { for (const R of [.8, 1.5, 2.5, 3.5, 6]) for (const r of [.35, .45, .8]) { rock(R); for (let k = 0; k < 60; k++) { const t = k * 2.399, d = R * .9 * Math.sqrt((k + .5) / 60), s = { x: Math.cos(t) * d, z: Math.sin(t) * d }; if (!inRock(s)) continue;
+        let p = { ...s }, n = 0; while (inRock(p) && n++ < 60) { const q = { ...p }; solidPush(p, r); ok(Math.hypot(p.x - q.x, p.z - q.z) <= .5 + 1e-9, 'no jump'); } ok(n <= 2 * R + 2, 'standing, R ' + R + ' r ' + r + ': ' + n + ' steps');
+        for (let j = 0; j < 30; j++) solidPush(p, r); ok(!inRock(p) && Math.hypot(p.x, p.z) < R + 2.5, 'stays out, next to the patch');
+        for (const dt of [1 / 60, 1 / 30, 1 / 20]) for (const a of [0, 1, 2.2, 3.9, 5.1]) { p = { ...s }; let i = 0; for (; i < 60 && inRock(p); i++) { p.x += Math.cos(a) * 6.2 * dt; p.z += Math.sin(a) * 6.2 * dt; solidPush(p, r); } ok(i < 60, 'walking ' + a + ' at ' + 1 / dt + ' fps, R ' + R); } } } }
+    finally { resetTerrain(); fresh(); }
+  }, 'demo');
+  test('a rock wall holds: walking into it never comes out on the other side, also at 20 fps and at an angle; a body that touches a tile is still pushed clear', () => {
+    try { TT.fill(TER.SOIL); for (let z = -12; z < 12; z++) TT[cellOf(3.5, z + .5)] = TER.OBSID;
+      for (const dt of [1 / 60, 1 / 20]) for (const a of [0, .5, -.9, 1.3]) for (const r of [.35, .45, .8]) { const p = { x: 0, z: .3 }; let far = 0; for (let i = 0; i * dt < 1.4; i++) { p.x += Math.cos(a) * 6.2 * dt; p.z += Math.sin(a) * 6.2 * dt; solidPush(p, r); far = Math.max(far, p.x); } ok(far <= 3 - r + 1e-9, 'angle ' + a + ': ' + far); }
+      const e = { x: 4, z: .5 }; solidPush(e, .4); solidPush(e, .4); near(e.x, 4.4, 1e-5, 'exactly on the edge of a tile: pushed clear'); near(e.z, .5, 1e-5, 'straight'); }
+    finally { resetTerrain(); fresh(); }
+  }, 'demo');
+  test('blink sees the same rock as before: a spot is taken when its tile or a tile within reach is rock, also exactly on an edge', () => {
+    try { rock(2.5); let n = 0; for (let x = -4; x <= 4; x += .125) for (let z = -4; z <= 4; z += .125) { let want = false; for (let i = 0; i < GN * GN; i++) if (TP[TT[i]].solid) { const c = cellCenter(i); if (Math.hypot(Math.max(0, Math.abs(x - c.x) - .5), Math.max(0, Math.abs(z - c.z) - .5)) < .4) { want = true; break; } }
+        const p = { x, z }; solidPush(p, .4); eq(p.x !== x || p.z !== z, want, 'at ' + x + ', ' + z); n += want; } ok(n > 1000, 'spots in rock: ' + n); }
+    finally { resetTerrain(); fresh(); }
+  }, 'demo');
+
+  // ---------------------------------------------------------------- 19. keyboard and touch (enableTouch stays on, so these run last)
+  test('Space belongs to the page while nobody plays (check boxes, menu buttons); in play, in a dialogue and on the result screen the game keeps it', () => {
+    const space = () => { const e = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }); (document.activeElement || document.body).dispatchEvent(e); dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); return e.defaultPrevented; };
+    try {
+      fresh(); ok(space(), 'in play: kept'); togglePause(true); ok(!space(), 'pause menu: free'); openSub('settings', 'pause'); Q('#sShake').focus(); ok(!space(), 'check box in the settings: free'); backSub('settings'); togglePause(false); ok(space(), 'back in play: kept');
+      playDialog(EG_FLOW.half, null); const i0 = dlg.i; ok(space(), 'dialogue: kept'); space(); ok(!dlg || dlg.i > i0, 'and it turns the page'); while (dlg) endDialog();
+      let next = 0; showResult(0, () => next++); ok(space(), 'result: kept'); eq(next, 1, 'and it goes on');
+      fresh(); player.alive = false; ok(!space(), 'fallen: free'); fresh(); goTitle(); ok(!space(), 'title: free');
+    } finally { fresh(); Q('#intro').hidden = true; titleMode(false); }
+  }, 'demo');
+  const touch = (el, type, id, x, y) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { changedTouches: [{ identifier: id, clientX: x, clientY: y }] }));
+  test('joystick: a window that loses focus lets go of the finger, so the next touch steers again', () => {
+    fresh(); EGControls.enableTouch(); const z = Q('#touchZone'), m = () => ['up', 'down', 'left', 'right'].filter((n) => keys[KB[n]]).join();
+    try { touch(z, 'touchstart', 1, 100, 200); touch(z, 'touchmove', 1, 100, 150); eq(m(), 'up', 'setup: walking'); dispatchEvent(new Event('blur')); eq(m(), '', 'stopped'); eq(Q('#joyBase').style.display, 'none', 'stick put away');
+      touch(z, 'touchmove', 1, 100, 150); eq(m(), '', 'the old finger steers no more'); touch(z, 'touchstart', 2, 100, 200); touch(z, 'touchmove', 2, 150, 200); eq(m(), 'right', 'a new touch does'); }
+    finally { EGControls.joyEnd(); }
+  }, 'demo');
+  test('fireball tile: a tap shorter than a frame casts once; a tap during another spell waits its turn, once; holding keeps firing', () => {
+    EGControls.enableTouch(); const el = Q('.sk[data-s=fire]'), tap = () => { touch(el, 'touchstart', 5, 1, 1); touch(el, 'touchend', 5, 1, 1); }; let n = 0; const f = (id) => { if (id === 'fire') n++; }; EG.on('cast', f);
+    try { fresh(); tap(); eq(n, 1, 'cast'); ok(!lmb, 'finger up'); step(90); eq(n, 1, 'and only once');
+      fresh(); n = 0; touch(el, 'touchstart', 5, 1, 1); step(3); touch(el, 'touchend', 5, 1, 1); step(90); eq(n, 1, 'a slower tap: once too');
+      fresh(); n = 0; tryCast('meteor'); step(2); tap(); eq(n, 0, 'not yet'); step(120); eq(n, 1, 'after the other spell, once');
+      fresh(); n = 0; tap(); step(2); tap(); tap(); step(90); ok(n <= 2, 'three quick taps never give more than two: ' + n);
+      fresh(); n = 0; touch(el, 'touchstart', 5, 1, 1); step(120); touch(el, 'touchend', 5, 1, 1); const held = n; step(60); ok(held >= 4 && held <= 6, 'held for 2 s: ' + held); eq(n, held, 'stops with the finger'); }
+    finally { EG.off('cast', f); lmb = false; fresh(); }
+  }, 'demo');
 
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }

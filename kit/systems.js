@@ -19,7 +19,7 @@ function startMusic(){if(!AC||musicTimer||egMusicOff)return;const chords=[[220,2
 // 設定：音量、粒子密度、減少震動、字幕大小、掉寶形狀（存在瀏覽器，讀不到用預設）
 const SET_DEFAULT={fx:'high',bright:1.4,master:.8,music:.5,sfx:.8,voice:.8,particles:'high',reduceShake:false,subSize:1,lootShapes:true};
 const SET=Object.assign({},SET_DEFAULT);
-try{const s=JSON.parse(localStorage.getItem(EG_KEY('eg-settings'))||'null');if(s&&typeof s==='object')for(const k in SET_DEFAULT)if(typeof s[k]===typeof SET_DEFAULT[k])SET[k]=s[k]}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(EG_KEY('eg-settings'))||'null');if(s&&typeof s==='object')for(const k in SET_DEFAULT)if(typeof s[k]===typeof SET_DEFAULT[k]&&egSetOk(k,s[k]))SET[k]=s[k]}catch(e){}
 let DENSITY=1;
 function saveSettings(){try{localStorage.setItem(EG_KEY('eg-settings'),JSON.stringify(SET))}catch(e){}}
 function applySettings(){DENSITY={low:.4,mid:.7,high:1}[SET.particles]||1;
@@ -42,8 +42,8 @@ const KB_DEFAULT={up:'KeyW',left:'KeyA',down:'KeyS',right:'KeyD',fire:'Digit1',b
 const KB=Object.assign({},KB_DEFAULT);try{const k=JSON.parse(localStorage.getItem(EG_KEY('eg-keys'))||'{}');for(const n in KB_DEFAULT)if(typeof k[n]==='string')KB[n]=k[n]}catch(e){}
 const keys={},mouse=new THREE.Vector2(),aim=new V3(),ray=new THREE.Raycaster(),gplane=new THREE.Plane(new V3(0,1,0),0);let lmb=false;
 addEventListener('keydown',e=>{keys[e.code]=true;
-  if(e.code==='Space'){e.preventDefault();if(dlg)nextLine();else if(!$('#result').hidden)closeResult();return}
-  if(e.code==='Tab'){e.preventDefault();toggleInv()}if(e.code===KB.inv&&!egMod(e))toggleInv();
+  if(e.code==='Space'){const r=!$('#result').hidden;if(dlg||r||egPlay())e.preventDefault();if(dlg)nextLine();else if(r)closeResult();return}
+  if(e.code==='Tab'&&egPlay()){e.preventDefault();toggleInv()}if(e.code===KB.inv&&!egMod(e))toggleInv();
   if(e.code==='KeyR'&&!$('#dead').hidden)restart();
   const m=['fire','bolt','meteor','blood'].find(s=>KB[s]===e.code);if(m&&!egMod(e))tryCast(m);
   if(e.code==='Escape'||e.code==='KeyP'){if(!$('#settings').hidden)backSub('settings');else if(!$('#help').hidden)backSub('help');else if(!$('#credits').hidden)backSub('credits');
@@ -68,11 +68,11 @@ function tryCast(id,poll){if(egHeld||egEnd())return;if(!running||paused||menuOpe
   let target=aim.clone();const d=target.distanceTo(new V3(player.pos.x,0,player.pos.z));if(d>17)target=player.pos.clone().setY(0).lerp(target,17/d);
   player.cast={id,t:0,dur:s.dur/cs,rel:s.rel,released:false,target,k:{id,n:++egN,mul:1}};cds[id]=s.cd/cs;egEmit('cast',id);
   if(id==='blood'){egCur=player.cast.k;startBlood();egCur=null;player.cast.released=true}else sfx.cast()}
-function releaseCast(c){egCur=c.k;const h=handPos(),dir=new V3(c.target.x-h.x,0,c.target.z-h.z).normalize();
+function releaseCast(c){egCur=c.k;const h=handPos(),dir=egDir(c);
   if(c.id==='fire'){if(tierOf('fire')){const F=spellP('fire');for(let i=0;i<F.shots;i++)spawnFireball(h,dir.clone().applyAxisAngle(new V3(0,1,0),(i-(F.shots-1)/2)*F.spread))}else spawnFireball(h,dir)}
   else if(c.id==='bolt')spawnOrb(h,dir);
   else if(c.id==='meteor')castMeteor(c.target);egCur=null}
-function hurtPlayer(d,src=EG_TERM.monster){if(!player.alive)return;player.hp-=d;player.lastHurt=src;player.hurtT=.25;sfx.hurt();$('#vig').style.boxShadow='inset 0 0 160px rgba(200,0,20,.55)';
+function hurtPlayer(d,src=EG_TERM.monster){if(!player.alive||dlg||egSafe())return;player.hp-=d;player.lastHurt=src;player.hurtT=.25;sfx.hurt();$('#vig').style.boxShadow='inset 0 0 160px rgba(200,0,20,.55)';
   if(player.hp<=0){player.hp=0;player.alive=false;player.cast=null;egEmit('playerDeath',src);
     $('#deadCause').textContent='擊倒你的是：'+player.lastHurt;$('#deadTip').textContent='提示：'+(DEATH_TIPS[player.lastHurt]||DEFAULT_TIP);
     $('#deadSub').textContent=story.on?(story.phase==='boss'?`倒在首領戰・重新挑戰${CONTENT.text.bossName}`:`倒在第 ${story.act+1} 幕・從本幕重來`):`撐到第 ${wave} 波・擊倒 ${player.kills} 隻`;setTimeout(()=>{if(running&&!player.alive)$('#dead').hidden=false},900)}}
@@ -80,11 +80,10 @@ function hurtPlayer(d,src=EG_TERM.monster){if(!player.alive)return;player.hp-=d;
 function updatePlayer(dt){
   for(const k in cds)cds[k]=Math.max(0,cds[k]-dt);
   ray.setFromCamera(mouse,camera);ray.ray.intersectPlane(gplane,aim);
-  if(player.alive&&!egEnd()){
+  egLava(dt);if(player.alive&&!egEnd()){
     if(lmb)tryCast('fire',1);
     let mx=(keys[KB.right]?1:0)-(keys[KB.left]?1:0),mz=(keys[KB.down]?1:0)-(keys[KB.up]?1:0);const l=Math.hypot(mx,mz);
     const c=player.cast,root=c&&c.id==='blood'?0:c?.45:1,ptp=TP[tileAt(player.pos.x,player.pos.z)],sp=6.2*(1+stats.move/100)*root*(ptp.pm||1);
-    if(ptp.pd){player.tacc=(player.tacc||0)+ptp.pd*dt;if(player.tacc>=4){const a=player.tacc;player.tacc=0;hurtPlayer(a,EG_TERM.lava)}}
     if(l){player.pos.x+=mx/l*sp*dt;player.pos.z+=mz/l*sp*dt;player.walk+=dt*10*root}
     pushOut(player.pos,.4);
     if(!c)player.face=Math.atan2(aim.x-player.pos.x,aim.z-player.pos.z);

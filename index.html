@@ -62,6 +62,7 @@ body.on-title .hud{display:none!important}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 0 160px rgba(200,0,20,.0);transition:box-shadow .25s}
 #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-family:var(--f-head);font-size:22px;letter-spacing:.14em;color:var(--gold);text-shadow:0 2px 8px #000;opacity:0;transition:opacity .35s;pointer-events:none;z-index:6;text-align:center}
 #msg{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);font-size:13px;color:var(--ink);background:rgba(0,0,0,.55);padding:4px 12px;border-radius:3px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6;white-space:nowrap}
+.on-title #msg{z-index:11}
 .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,rgba(30,22,14,.72),rgba(5,6,10,.94));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow:auto}
 .card{max-width:780px;width:100%;padding-block:28px}
 /* 內容比畫面高時從頂端排起、可捲動；夠放時仍置中（設定畫面同一修法，DEVLOG #41） */
