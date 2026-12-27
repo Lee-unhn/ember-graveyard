@@ -180,7 +180,7 @@ const isTerrainKind=k=>k==='terrain'||k==='crush'||k==='boom';
 function onTerrainKill(e){terrainKills++;story.tk++;if(Math.random()<.6)dropLoot(e.pos);
   chainN=time-chainT<1.2?chainN+1:1;chainT=time;if(story.on)story.bestChain=Math.max(story.bestChain||0,chainN);
   if(chainN>=2){const el=$('#chainTag');el.textContent=`地形連鎖 ×${chainN}`;el.style.color=chainN>=8?'#ff5a7a':chainN>=4?'#ffe066':'#ffb35c';el.hidden=false;
-    el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');egChainTone(chainN)}}
+    el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');egChainTone(chainN)}else $('#chainTag').hidden=true}
 function terrainEffects(e,dt){
   if(e.type==='lord'){const t=tileAt(e.pos.x,e.pos.z);const m=t===TER.LAVA?4:t===TER.FIRE?2:0;if(m){e.tacc=(e.tacc||0)+TP[t].ed*m*dt;if(e.tacc>=12){const a=e.tacc;e.tacc=0;dealDamage(e,a,'terrain')}}return 1}
   if(e.T.float)return 1;

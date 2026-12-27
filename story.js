@@ -27,7 +27,7 @@ function nextLine(){if(!dlg)return;if(dlg.i>=0&&dlg.typing<dlg.full.length){dlg.
   dlg.i++;if(dlg.i>=dlg.lines.length){endDialog();return}
   const [who,text]=dlg.lines[dlg.i],sp=SPEAKERS[who];$('#dWho').textContent=sp.n;$('#dWho').style.color=sp.c;$('#dPortrait').innerHTML=PORTRAITS[who];
   dlg.full=text;dlg.typing=0;$('#dLine').textContent='';speak(text,sp,dlg.id+'_'+dlg.i+'_'+who)}
-function endDialog(){if(!dlg)return;const t=dlg.then,i=dlg.id;dlg=null;$('#dialog').hidden=true;paused=false;hush();egEmit('dialogEnd',i);if(t)t()}
+function endDialog(){if(!dlg)return;const t=dlg.then,i=dlg.id;dlg=null;$('#dialog').hidden=true;paused=false;hush();egEmit('dialogEnd',i);if(t){if(egHeld)egNext=t;else t()}}
 function updateDialog(dt){if(dlg&&dlg.typing<dlg.full.length){dlg.typing=Math.min(dlg.full.length,dlg.typing+dt*30);$('#dLine').textContent=dlg.full.slice(0,Math.floor(dlg.typing))}}
 $('#dialog').addEventListener('click',nextLine);
 $('#dSkip').addEventListener('click',e=>{e.stopPropagation();endDialog()});
@@ -114,14 +114,14 @@ function bossAI(e,dt){e.shockT-=dt;
   if(f<.66&&!e.flags.s1){e.flags.s1=true;summon(e,7);note(`${CONTENT.text.bossName}召來了${EG_TERM.undead}`)}
   if(f<.5&&!e.flags.dark&&player.alive){e.flags.dark=true;setDark(1);after(9,()=>setDark(0));playDialog(EG_FLOW.half,null)}
   if(f<.33&&!e.flags.s2){e.flags.s2=true;summon(e,9);note(`更多${EG_TERM.undead}從墳裡爬出來`)}}
-function updateShocks(dt){for(let i=shocks.length-1;i>=0;i--){const s=shocks[i];s.t+=dt;const k=s.t/1.5,r=1+k*13;s.mesh.scale.setScalar(r);s.mesh.material.opacity=.9*(1-k*.6);
+function updateShocks(dt){for(let i=shocks.length-1;i>=0;i--){const s=shocks[i];s.t+=egSafe()?9:dt;const k=s.t/1.5,r=1+k*13;s.mesh.scale.setScalar(r);s.mesh.material.opacity=.9*(1-k*.6);
   for(const p of props)if(p.state==='up'&&!p.off&&(p.kind==='tomb'||p.kind==='fence')&&Math.abs(Math.hypot(p.x-s.x,p.z-s.z)-r)<.8){p.hp-=3;if(p.hp<=0)breakProp(p,new V3(s.x,0,s.z))}
   if(!s.hit&&player.alive&&r>2.2){const d=Math.hypot(player.pos.x-s.x,player.pos.z-s.z);if(Math.abs(d-r)<.75){s.hit=true;hurtPlayer(22,EG_TERM.bossShock);flash(player.pos.clone().setY(1),0xa05cff,3,6,.3)}}
   rate(s,'p',90,dt,()=>{const a=rand(0,TAU);ADD.emit({x:s.x+Math.cos(a)*r,y:.15,z:s.z+Math.sin(a)*r,vy:rand(.5,1.5),kind:3,fm:2,frame:0,life:.4,s0:.35,s1:.05,r:.65,g:.35,b:1,a0:.9,a1:0})});
-  if(k>=1||egSafe()){scene.remove(s.mesh);s.mesh.material.dispose();shocks.splice(i,1)}}}
+  if(k>=1){scene.remove(s.mesh);s.mesh.material.dispose();shocks.splice(i,1)}}}
 function onBossDead(e){egEmit('bossDown');story.phase='outro';$('#bossbar').hidden=true;$('#objective').hidden=true;const c=e.pos.clone();
   for(let i=0;i<6;i++)after(i*.22,()=>explode(new V3(c.x+rand(-2,2),rand(.5,2.5),c.z+rand(-2,2)),1.3,[.75,.5,1]));
-  after(1.4,()=>{for(const o of enemies)if(o.alive)killEnemy(o);setDark(0)});
+  after(1.4,()=>{for(const o of enemies)if(o.alive){o.lastKind='';killEnemy(o)}setDark(0)});
   after(2.8,()=>player.alive&&playDialog(EG_FLOW.down,egShowEnding))}
 function showEnding(){story.phase='end';egEmit('ending');clearSave();const s=Math.round(time-story.t0),tk=story.tk||0;
   $('#endSub').textContent=`用時 ${Math.floor(s/60)} 分 ${String(s%60).padStart(2,'0')} 秒・擊倒 ${player.kills} 隻・地形擊殺 ${tk}（${player.kills?Math.round(tk/player.kills*100):0}%）`;$('#ending').hidden=false;$('#objective').hidden=true}

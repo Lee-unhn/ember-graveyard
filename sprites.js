@@ -314,7 +314,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       H1[i] = h2(X * 7 + 101, Z * 13 + 57); H2[i] = h2(X * 3 + 911, Z * 5 + 3); }
     const data = new Uint8Array(TS * TS * 4), tex = new T.DataTexture(data, TS, TS, T.RGBAFormat);
     tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-    Object.assign(G, { on: true, at, S, N, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), old: new Int32Array(GN * GN).fill(-1), lv: new Float32Array(GN * GN).fill(1), tmp: new Uint8Array(S * S * 4), lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
+    Object.assign(G, { on: true, at, S, N, TS, byT, H1, H2, data, tex, shown: new Int32Array(GN * GN).fill(-1), old: new Int32Array(GN * GN).fill(-1), lv: new Float32Array(GN * GN).fill(1), tmp: new Uint8Array(S * S * 4), snap: {}, lo: new Int16Array(GN), hi: new Int16Array(GN), full: true, up: 0, buf: new Uint8Array(TS * S * 4), src: { isDataTexture: true, image: { data: null, width: 0, height: 0 } }, at2: new T.Vector2() });
     terrMat.map = tex; terrMat.transparent = false; terrMat.needsUpdate = true;
     // outside the 88 x 88 terrain grid the ground keeps going: give it the soil tile, one tile per N units
     const c = document.createElement('canvas'); c.width = c.height = T0; const cx = c.getContext('2d'), im = cx.createImageData(T0, T0); paintTile(im.data, T0, 0, 0, pickSet(byT[TER.SOIL], 0, 0, 0), 0, 0, T0); cx.putImageData(im, 0, 0);
@@ -352,19 +352,24 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
       if (d >= w || src[q] < 0) continue;
       const th = mk < 0 ? (BAYER[(r & 3) * 4 + (k & 3)] + .5) / 16 : px[((my + r % S0) * at.W + mx + k % S0) * 4] / 255;
       if (th >= .5 * (1 - (d + .5) / w)) continue;
-      const s = (src[q] + r * at.W + k) * 4, o = ((y + n - 1 - r) * dw + x + k) * 4, p = src0[q] < 0 ? s : (src0[q] + r * at.W + k) * 4, f = G.lv[nb[q]]; for (let a = 0; a < 4; a++) dst[o + a] = p === s ? px[s + a] : px[p + a] + (px[s + a] - px[p + a]) * f;
+      const s = (src[q] + r * at.W + k) * 4, o = ((y + n - 1 - r) * dw + x + k) * 4, f = G.lv[nb[q]], z = f < 1 && G.snap[nb[q]], b = z || px, p = z ? ((n - 1 - r) * n + k) * 4 : src0[q] < 0 ? s : (src0[q] + r * at.W + k) * 4; for (let a = 0; a < 4; a++) dst[o + a] = b[p + a] + (px[s + a] - b[p + a]) * f;
     }
   }
-  // glow fade (EG.glowFade while flashing is reduced): a cell that starts to glow goes from the tile it showed (old) to its new one as egGV runs 0 to 1 (lv)
+  // glow fade (EG.glowFade while flashing is reduced): a cell that starts to glow goes from the tile it showed (old) to its new one as egGV runs 0 to 1 (lv);
+  // one that changes again half way starts from the pixels it shows (snap)
   function fadeTile(i, x, y) {
-    const k = G.lv[i], n = G.S * 4, b = G.tmp; if (k === 1) return;
-    paintTile(b, G.S, 0, 0, G.old[i], i % GN % G.N, ((i / GN) | 0) % G.N);
+    const k = G.lv[i], n = G.S * 4, b = G.snap[i] || G.tmp; if (k === 1) return;
+    if (b === G.tmp) paintTile(b, G.S, 0, 0, G.old[i], i % GN % G.N, ((i / GN) | 0) % G.N);
     for (let r = 0; r < G.S; r++) for (let a = 0, d = ((y + r) * G.TS + x) * 4; a < n; a++) G.data[d + a] = b[r * n + a] + (G.data[d + a] - b[r * n + a]) * k;
+  }
+  function snapCell(i) {
+    const { S, TS } = G, n = S * 4, b = G.snap[i] = new Uint8Array(n * S), o = ((GN - 1 - Math.floor(i / GN)) * TS + i % GN) * n; G.lv[i] = 0;
+    for (let r = 0; r < S; r++) b.set(G.data.subarray(o + r * TS * 4, o + r * TS * 4 + n), r * n);
   }
   function updateGround() {
     if (!G.on) return; const { S, TS, shown, lo, hi, old, lv } = G; let area = 0; lo.fill(GN); hi.fill(-1);
     const E = G.edges, mk = G.mk, todo = [];
-    for (let i = 0; i < GN * GN; i++) { const c = tileFor(i), k = Math.min(1, egGV(i)); if (!k) { old[i] = shown[i]; continue; } if (c === shown[i] && k === lv[i]) continue; shown[i] = c; lv[i] = k;
+    for (let i = 0; i < GN * GN; i++) { const c = tileFor(i), k = Math.min(1, egGV(i)); if (!k) { if (lv[i] === 1) { old[i] = shown[i]; delete G.snap[i]; } else if (lv[i]) snapCell(i); continue; } if (c === shown[i] && k === lv[i]) continue; shown[i] = c; lv[i] = k;
       if (E) { for (const j of [i, i % GN ? i - 1 : -1, i % GN < GN - 1 ? i + 1 : -1, i - GN, i + GN]) if (j >= 0 && j < GN * GN && !mk[j]) { mk[j] = 1; todo.push(j); } continue; }   // a cell's sides change with it
       const gx = i % GN, gz = Math.floor(i / GN); paintTile(G.data, TS, gx * S, (GN - 1 - gz) * S, c, gx % G.N, gz % G.N); fadeTile(i, gx * S, (GN - 1 - gz) * S); if (gx < lo[gz]) lo[gz] = gx; if (gx > hi[gz]) hi[gz] = gx; }
     for (const i of todo) { mk[i] = 0; const gx = i % GN, gz = Math.floor(i / GN), x = gx * S, y = (GN - 1 - gz) * S;
@@ -411,7 +416,7 @@ const shGeo = new T.PlaneGeometry(1, 1), shMat = new T.MeshBasicMaterial({ map: 
     const p0 = f.follow ? f.follow.pos : f.pos; if (C.face && f.follow && !f.beam && !f.ground) heading(f, p0);
     setCell(m, C.at, f.cell, C.face === 'flip' && f.flip, w, h, .5, .5);
     if (f.beam) {                                                         // stretched from a to b, turned to face the camera
-      qa.copy(f.beam[0]); qb.copy(f.beam[1]); if (f.ground) { qa.y = qb.y = .06; qs.set(0, -1, 0); } else camera.getWorldDirection(qs); qs.crossVectors(qs, v3.subVectors(qb, qa)).normalize().multiplyScalar(C.size * f.scale / 2);
+      qa.copy(f.beam[0]); qb.copy(f.beam[1]); if (f.ground) { qa.y = qb.y = .06; qs.set(0, 1, 0); } else camera.getWorldDirection(qs); qs.crossVectors(qs, v3.subVectors(qb, qa)).normalize().multiplyScalar(C.size * f.scale / 2);
       const P = m.geometry.attributes.position; P.setXYZ(0, qa.x + qs.x, qa.y + qs.y, qa.z + qs.z); P.setXYZ(1, qb.x + qs.x, qb.y + qs.y, qb.z + qs.z);
       P.setXYZ(2, qa.x - qs.x, qa.y - qs.y, qa.z - qs.z); P.setXYZ(3, qb.x - qs.x, qb.y - qs.y, qb.z - qs.z); P.needsUpdate = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); return;
     }
