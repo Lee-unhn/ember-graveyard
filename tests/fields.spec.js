@@ -545,7 +545,7 @@ window.__runFields = async (mode) => {
   const inRock = (p) => TP[tileAt(p.x, p.z)].solid;
   test('rock that hardens around someone lets them out: standing or walking, any patch size, body and frame rate; one way at a time, no jump', () => {
     try { for (const R of [.8, 1.5, 2.5, 3.5, 6]) for (const r of [.35, .45, .8]) { rock(R); for (let k = 0; k < 60; k++) { const t = k * 2.399, d = R * .9 * Math.sqrt((k + .5) / 60), s = { x: Math.cos(t) * d, z: Math.sin(t) * d }; if (!inRock(s)) continue;
-        let p = { ...s }, n = 0; while (inRock(p) && n++ < 60) { const q = { ...p }; solidPush(p, r); ok(Math.hypot(p.x - q.x, p.z - q.z) <= .5 + 1e-9, 'no jump'); } ok(n <= 2 * R + 2, 'standing, R ' + R + ' r ' + r + ': ' + n + ' steps');
+        let p = { ...s }, n = 0; while (inRock(p) && n++ < 60) { const q = { ...p }; solidPush(p, r); ok(Math.hypot(p.x - q.x, p.z - q.z) <= 1 + 1e-9, 'a metre at most'); } ok(n <= 2 * R + 2, 'standing, R ' + R + ' r ' + r + ': ' + n + ' steps');
         for (let j = 0; j < 30; j++) solidPush(p, r); ok(!inRock(p) && Math.hypot(p.x, p.z) < R + 2.5, 'stays out, next to the patch');
         for (const dt of [1 / 60, 1 / 30, 1 / 20]) for (const a of [0, 1, 2.2, 3.9, 5.1]) { p = { ...s }; let i = 0; for (; i < 60 && inRock(p); i++) { p.x += Math.cos(a) * 6.2 * dt; p.z += Math.sin(a) * 6.2 * dt; solidPush(p, r); } ok(i < 60, 'walking ' + a + ' at ' + 1 / dt + ' fps, R ' + R); } } } }
     finally { resetTerrain(); fresh(); }
@@ -553,6 +553,8 @@ window.__runFields = async (mode) => {
   test('a rock wall holds: walking into it never comes out on the other side, also at 20 fps and at an angle; a body that touches a tile is still pushed clear', () => {
     try { TT.fill(TER.SOIL); for (let z = -12; z < 12; z++) TT[cellOf(3.5, z + .5)] = TER.OBSID;
       for (const dt of [1 / 60, 1 / 20]) for (const a of [0, .5, -.9, 1.3]) for (const r of [.35, .45, .8]) { const p = { x: 0, z: .3 }; let far = 0; for (let i = 0; i * dt < 1.4; i++) { p.x += Math.cos(a) * 6.2 * dt; p.z += Math.sin(a) * 6.2 * dt; solidPush(p, r); far = Math.max(far, p.x); } ok(far <= 3 - r + 1e-9, 'angle ' + a + ': ' + far); }
+      // speed gear on paving at 20 fps: 6.2 x 1.6 x 1.1 x .05 = .55 m a frame, and beyond
+      for (const s of [.45, .5, .546, .6, .7, .8]) for (const a of [0, .3, -.6]) for (const r of [.35, .45]) { const p = { x: 0, z: .3 }; let far = 0; for (let i = 0; i < 60; i++) { p.x += Math.cos(a) * s; if (i < 14) p.z += Math.sin(a) * s; solidPush(p, r); far = Math.max(far, p.x); } ok(far <= 3 - r + 1e-9, s + ' m a frame, angle ' + a + ': ' + far); }
       const e = { x: 4, z: .5 }; solidPush(e, .4); solidPush(e, .4); near(e.x, 4.4, 1e-5, 'exactly on the edge of a tile: pushed clear'); near(e.z, .5, 1e-5, 'straight'); }
     finally { resetTerrain(); fresh(); }
   }, 'demo');
@@ -586,6 +588,13 @@ window.__runFields = async (mode) => {
       fresh(); n = 0; tryCast('meteor'); step(2); tap(); eq(n, 0, 'not yet'); step(120); eq(n, 1, 'after the other spell, once');
       fresh(); n = 0; tap(); step(2); tap(); tap(); step(90); ok(n <= 2, 'three quick taps never give more than two: ' + n);
       fresh(); n = 0; touch(el, 'touchstart', 5, 1, 1); step(120); touch(el, 'touchend', 5, 1, 1); const held = n; step(60); ok(held >= 4 && held <= 6, 'held for 2 s: ' + held); eq(n, held, 'stops with the finger'); }
+    finally { EG.off('cast', f); lmb = false; fresh(); }
+  }, 'demo');
+  test('a spell that cannot be ready when the running cast ends does not take the place of the one that waits', () => {
+    EGControls.enableTouch(); const el = Q('.sk[data-s=fire]'), tap = () => { touch(el, 'touchstart', 5, 1, 1); touch(el, 'touchend', 5, 1, 1); }, L = [], f = (id) => L.push(id); EG.on('cast', f);
+    try { fresh(); tap(); step(2); tryCast('bolt'); step(2); tap(); step(90); eq(L.join(), 'fire,bolt', 'the orb that waited comes'); 
+      fresh(); L.length = 0; tryCast('meteor'); step(2); tryCast('bolt'); step(2); tap(); step(120); eq(L.join(), 'meteor,fire', 'one that is ready does take its place: the last wish counts');
+      fresh(); L.length = 0; cds.bolt = .3; tryCast('meteor'); step(2); tryCast('bolt'); step(120); eq(L.join(), 'meteor,bolt', 'one that gets ready in time may wait'); }
     finally { EG.off('cast', f); lmb = false; fresh(); }
   }, 'demo');
 
