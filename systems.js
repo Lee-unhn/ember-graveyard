@@ -43,7 +43,7 @@ const KB=Object.assign({},KB_DEFAULT);try{const k=JSON.parse(localStorage.getIte
 const keys={},mouse=new THREE.Vector2(),aim=new V3(),ray=new THREE.Raycaster(),gplane=new THREE.Plane(new V3(0,1,0),0);let lmb=false;
 addEventListener('keydown',e=>{keys[e.code]=true;
   if(e.code==='Space'){e.preventDefault();if(dlg)nextLine();else if(!$('#result').hidden)closeResult();return}
-  if(e.code==='Tab'){e.preventDefault();toggleInv()}if(e.code===KB.inv&&!egMod(e))toggleInv();
+  if(e.code==='Tab'&&egPlay()){e.preventDefault();toggleInv()}if(e.code===KB.inv&&!egMod(e))toggleInv();
   if(e.code==='KeyR'&&!$('#dead').hidden)restart();
   const m=['fire','bolt','meteor','blood'].find(s=>KB[s]===e.code);if(m&&!egMod(e))tryCast(m);
   if(e.code==='Escape'||e.code==='KeyP'){if(!$('#settings').hidden)backSub('settings');else if(!$('#help').hidden)backSub('help');else if(!$('#credits').hidden)backSub('credits');
@@ -72,7 +72,7 @@ function releaseCast(c){egCur=c.k;const h=handPos(),dir=new V3(c.target.x-h.x,0,
   if(c.id==='fire'){if(tierOf('fire')){const F=spellP('fire');for(let i=0;i<F.shots;i++)spawnFireball(h,dir.clone().applyAxisAngle(new V3(0,1,0),(i-(F.shots-1)/2)*F.spread))}else spawnFireball(h,dir)}
   else if(c.id==='bolt')spawnOrb(h,dir);
   else if(c.id==='meteor')castMeteor(c.target);egCur=null}
-function hurtPlayer(d,src=EG_TERM.monster){if(!player.alive)return;player.hp-=d;player.lastHurt=src;player.hurtT=.25;sfx.hurt();$('#vig').style.boxShadow='inset 0 0 160px rgba(200,0,20,.55)';
+function hurtPlayer(d,src=EG_TERM.monster){if(!player.alive||egSafe())return;player.hp-=d;player.lastHurt=src;player.hurtT=.25;sfx.hurt();$('#vig').style.boxShadow='inset 0 0 160px rgba(200,0,20,.55)';
   if(player.hp<=0){player.hp=0;player.alive=false;player.cast=null;egEmit('playerDeath',src);
     $('#deadCause').textContent='擊倒你的是：'+player.lastHurt;$('#deadTip').textContent='提示：'+(DEATH_TIPS[player.lastHurt]||DEFAULT_TIP);
     $('#deadSub').textContent=story.on?(story.phase==='boss'?`倒在首領戰・重新挑戰${CONTENT.text.bossName}`:`倒在第 ${story.act+1} 幕・從本幕重來`):`撐到第 ${wave} 波・擊倒 ${player.kills} 隻`;setTimeout(()=>{if(running&&!player.alive)$('#dead').hidden=false},900)}}

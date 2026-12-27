@@ -177,7 +177,7 @@ function emitHot(dt){if(!hot.length)return;rate(emitHot,'acc',Math.min(260,hot.l
 // 地形殺與地形連鎖
 let terrainKills=0,chainN=0,chainT=-9;
 const isTerrainKind=k=>k==='terrain'||k==='crush'||k==='boom';
-function onTerrainKill(e){terrainKills++;if(Math.random()<.6)dropLoot(e.pos);
+function onTerrainKill(e){terrainKills++;story.tk++;if(Math.random()<.6)dropLoot(e.pos);
   chainN=time-chainT<1.2?chainN+1:1;chainT=time;if(story.on)story.bestChain=Math.max(story.bestChain||0,chainN);
   if(chainN>=2){const el=$('#chainTag');el.textContent=`地形連鎖 ×${chainN}`;el.style.color=chainN>=8?'#ff5a7a':chainN>=4?'#ffe066':'#ffb35c';el.hidden=false;
     el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');egChainTone(chainN)}}

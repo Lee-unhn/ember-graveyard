@@ -66,8 +66,8 @@ function clearWorld(){if(egSc)egSceneLeave(true);for(const e of enemies){scene.r
   player.alive=true;player.hp=player.maxhp;player.cast=null;player.tacc=0;egRun();P.g.rotation.set(0,0,0);$('#dead').hidden=true;$('#bossbar').hidden=true;story.boss=null;setDark(0,true);
   for(const id of MENUS)$('#'+id).hidden=true;resultThen=null;syncMenu();
   resetTerrain()}
-function startStory(fromAct=0,cont){if(typeof fromAct!=='number')fromAct=0;initAudio();titleMode(false);$('#intro').hidden=true;$('#ending').hidden=true;running=true;clearWorld();player.pos.set(0,0,4);player.kills=0;pickups=0;
-  Object.assign(story,{on:true,act:0,phase:'idle',unlocked:new Set(['fire']),tier:{fire:0},seen:new Set(),t0:time,bestChain:0});
+function startStory(fromAct=0,cont){if(typeof fromAct!=='number')fromAct=0;initAudio();titleMode(false);$('#intro').hidden=true;$('#ending').hidden=true;running=true;clearWorld();player.pos.set(0,0,4);player.kills=0;pickups=0;wave=1;
+  Object.assign(story,{on:true,act:0,phase:'idle',unlocked:new Set(['fire']),tier:{fire:0},seen:new Set(),t0:time,bestChain:0,tk:0});
   TOWERS.forEach(T=>{setTowerLit(T,false);T.beam.visible=false});
   // 從存檔繼續：前面幾幕的燈塔直接點亮、法術直接解鎖，開場對白不再播
   for(let k=0;k<fromAct;k++){const T=TOWERS[k];setTowerLit(T,true);if(T.spell==='fire')story.tier.fire=1;else story.unlocked.add(T.spell)}
@@ -112,19 +112,19 @@ function bossAI(e,dt){e.shockT-=dt;
   rate(e.parts,'aura',30,dt,()=>{const a=rand(0,TAU),r=rand(.5,1.8);SMOKE.emit({x:e.pos.x+Math.cos(a)*r,y:rand(.3,3.5),z:e.pos.z+Math.sin(a)*r,vy:rand(.3,.8),kind:2,fm:1,life:rand(1,1.6),s0:1.2,s1:2.6,r:.22,g:.1,b:.32,a0:.55,a1:0})});
   const f=e.hp/e.maxhp;
   if(f<.66&&!e.flags.s1){e.flags.s1=true;summon(e,7);note(`${CONTENT.text.bossName}召來了${EG_TERM.undead}`)}
-  if(f<.5&&!e.flags.dark){e.flags.dark=true;setDark(1);after(9,()=>setDark(0));playDialog(EG_FLOW.half,null)}
+  if(f<.5&&!e.flags.dark&&player.alive){e.flags.dark=true;setDark(1);after(9,()=>setDark(0));playDialog(EG_FLOW.half,null)}
   if(f<.33&&!e.flags.s2){e.flags.s2=true;summon(e,9);note(`更多${EG_TERM.undead}從墳裡爬出來`)}}
 function updateShocks(dt){for(let i=shocks.length-1;i>=0;i--){const s=shocks[i];s.t+=dt;const k=s.t/1.5,r=1+k*13;s.mesh.scale.setScalar(r);s.mesh.material.opacity=.9*(1-k*.6);
   for(const p of props)if(p.state==='up'&&!p.off&&(p.kind==='tomb'||p.kind==='fence')&&Math.abs(Math.hypot(p.x-s.x,p.z-s.z)-r)<.8){p.hp-=3;if(p.hp<=0)breakProp(p,new V3(s.x,0,s.z))}
   if(!s.hit&&player.alive&&r>2.2){const d=Math.hypot(player.pos.x-s.x,player.pos.z-s.z);if(Math.abs(d-r)<.75){s.hit=true;hurtPlayer(22,EG_TERM.bossShock);flash(player.pos.clone().setY(1),0xa05cff,3,6,.3)}}
   rate(s,'p',90,dt,()=>{const a=rand(0,TAU);ADD.emit({x:s.x+Math.cos(a)*r,y:.15,z:s.z+Math.sin(a)*r,vy:rand(.5,1.5),kind:3,fm:2,frame:0,life:.4,s0:.35,s1:.05,r:.65,g:.35,b:1,a0:.9,a1:0})});
-  if(k>=1){scene.remove(s.mesh);s.mesh.material.dispose();shocks.splice(i,1)}}}
+  if(k>=1||egSafe()){scene.remove(s.mesh);s.mesh.material.dispose();shocks.splice(i,1)}}}
 function onBossDead(e){egEmit('bossDown');story.phase='outro';$('#bossbar').hidden=true;$('#objective').hidden=true;const c=e.pos.clone();
   for(let i=0;i<6;i++)after(i*.22,()=>explode(new V3(c.x+rand(-2,2),rand(.5,2.5),c.z+rand(-2,2)),1.3,[.75,.5,1]));
   after(1.4,()=>{for(const o of enemies)if(o.alive)killEnemy(o);setDark(0)});
-  after(2.8,()=>playDialog(EG_FLOW.down,egShowEnding))}
-function showEnding(){story.phase='end';egEmit('ending');clearSave();const s=Math.round(time-story.t0);
-  $('#endSub').textContent=`用時 ${Math.floor(s/60)} 分 ${String(s%60).padStart(2,'0')} 秒・擊倒 ${player.kills} 隻・地形擊殺 ${terrainKills}（${player.kills?Math.round(terrainKills/player.kills*100):0}%）`;$('#ending').hidden=false;$('#objective').hidden=true}
+  after(2.8,()=>player.alive&&playDialog(EG_FLOW.down,egShowEnding))}
+function showEnding(){story.phase='end';egEmit('ending');clearSave();const s=Math.round(time-story.t0),tk=story.tk||0;
+  $('#endSub').textContent=`用時 ${Math.floor(s/60)} 分 ${String(s%60).padStart(2,'0')} 秒・擊倒 ${player.kills} 隻・地形擊殺 ${tk}（${player.kills?Math.round(tk/player.kills*100):0}%）`;$('#ending').hidden=false;$('#objective').hidden=true}
 $('#endAgain').onclick=()=>startStory(0);$('#endFree').onclick=startFree;
 $('#btnVoice').onclick=()=>{voiceOn=!voiceOn;$('#btnVoice').textContent='語音：'+(voiceOn?'開':'關');if(!voiceOn)hush()};
 

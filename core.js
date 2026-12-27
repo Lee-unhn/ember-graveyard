@@ -310,7 +310,9 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // egQ＝施法動作中按下的招式與當時的動作（動作結束那格施放）；egMusicOff＝擴充腳本關掉內建音樂
 /*H*/ let egQ=[],egMusicOff=false;
 /*H*/ // 結局畫面擋輸入、組合鍵不施法、新局歸零、減少閃光（DEVLOG #49）
-/*H*/ let egFlashOff=false;const egEnd=()=>story.phase==='end',egMod=e=>e.ctrlKey||e.metaKey||e.altKey,egRun=()=>{for(const k in cds)cds[k]=0;egQ=[];hitStop=shakeAmt=player.hurtT=0;EG.clearEffects()};
+/*H*/ let egFlashOff=false;const egEnd=()=>story.phase==='end',egMod=e=>e.ctrlKey||e.metaKey||e.altKey,egRun=()=>{if(dlg){dlg.then=null;endDialog()}for(const k in cds)cds[k]=0;egQ=[];hitStop=shakeAmt=player.hurtT=0;EG.clearEffects()};
+/*H*/ // egSafe：點亮塔到下一幕開打、首領倒下以後，主角不受傷（只看 story.phase，換局自然解除）；egPlay：正在玩（Tab 才給行囊用）
+/*H*/ const egSafe=()=>/^(dialog|outro|end)$/.test(story.phase),egPlay=()=>running&&!paused&&!menuOpen&&!egHeld&&player.alive&&!egEnd();
 /*H*/ // 暫停的持有者、保留鍵、技能列數字（1–10 寫中文數字）
 /*H*/ const EG_PO=new Set(),EG_RK={},egZh=n=>n>0&&n<11?'一二三四五六七八九十'[n-1]:n;
 /*H*/ addEventListener('keydown',e=>{const b=EG_RK[e.code]&&$('.keybtn.waiting');if(b){e.preventDefault();e.stopImmediatePropagation();b.textContent='這個鍵保留給'+EG_RK[e.code]}},true);
@@ -320,7 +322,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ function egHome(p,dt){const F=spellP('fire');if(!(F.homingTurn>0))return;const sp=Math.hypot(p.vel.x,p.vel.z),c=Math.cos(F.homingCone*Math.PI/180);let best=null,bd=1e9;
 /*H*/   for(const e of enemies){if(!e.alive)continue;const dx=e.pos.x-p.pos.x,dz=e.pos.z-p.pos.z,d=Math.hypot(dx,dz)||1e-6;if((dx*p.vel.x+dz*p.vel.z)/(d*sp)>=c&&d<bd){bd=d;best=e}}
 /*H*/   if(!best)return;const cur=Math.atan2(p.vel.x,p.vel.z),df=Math.atan2(best.pos.x-p.pos.x,best.pos.z-p.pos.z)-cur,a=cur+clamp(Math.atan2(Math.sin(df),Math.cos(df)),-F.homingTurn*dt,F.homingTurn*dt);p.vel.x=Math.sin(a)*sp;p.vel.z=Math.cos(a)*sp}
-/*H*/ // 星墜 arc 排法：圓心是施法者、半徑是到落點的距離（至少 arcMinRadius），在施法方向排一段長 arcLength 的弧，依落下順序從一端排到另一端
+/*H*/ // 星墜 arc 排法（以施法者為圓心的一段弧，說明見 CONTENT-API.md）
 /*H*/ function egArc(T,i,M){const x=player.pos.x,z=player.pos.z,R=Math.max(M.arcMinRadius,Math.hypot(T.x-x,T.z-z)||1),a=Math.atan2(T.z-z,T.x-x)+(M.drops>1?i/(M.drops-1)-.5:0)*M.arcLength/R;return new V3(x+Math.cos(a)*R,0,z+Math.sin(a)*R)}
 /*H*/ window.EG={on(n,f){if(!EG_EVENTS.includes(n)||typeof f!=='function')return egW('on: unknown event or not a function: '+n);(EG_EV[n]=EG_EV[n]||[]).push(f)},
 /*H*/   off(n,f){const L=EG_EV[n]||[],i=L.indexOf(f);if(i>=0)L.splice(i,1)},
@@ -363,8 +365,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ function egPE(p,hit,w){if(p.egEnd)return;p.egEnd=1;egEmit('projEnd',{proj:p,kind:p.kind,cast:p.c||null,why:w||(hit?'hit':p.life<=0?'expire':'wall'),x:p.pos.x,z:p.pos.z})}
 /*H*/ // 星墜（每顆）、燃燒地面、血環：事件 <n>Spawn { <n>, cast, x, z }、<n>End 多 why（land／expire／clear），n＝meteor、burn、rite；同一個只報一次結束
 /*H*/ function egOb(n,o,w){if(w){if(o.egEnd)return;o.egEnd=1}const p=o.to||o.pos,a={[n]:o,cast:(n==='rite'?o.k:o.c)||null,x:p.x,z:p.z};if(w)a.why=w;egEmit(n+(w?'End':'Spawn'),a)}
-/*H*/ // 怪物個體的外觀：EG.enemyLook(怪, { scale, tint })。scale（大於 0）乘在原本大小上；tint＝[r, g, b]（0–4，1＝不變）或 0xrrggbb，乘在顏色上；
-/*H*/ // 傳 null 還原。只改畫面（3D 模型包一層群組來縮放、乘各自的材質顏色；像素圖由 kit/sprites.js 讀 e.egLook），碰撞半徑與判定不變
+/*H*/ // 怪物個體的外觀 EG.enemyLook：只改畫面（3D 模型包一層群組，像素圖由 kit/sprites.js 讀 e.egLook），判定不變
 /*H*/ function egLookE(e,o){if(!enemies.includes(e)||o!==null&&(!o||typeof o!=='object'))return!!egW('enemyLook: not a monster or not an object');
 /*H*/   const L=e.egLook||{scale:1,tint:[1,1,1]},t=o&&(typeof o.tint==='number'?[o.tint>>16&255,o.tint>>8&255,o.tint&255].map(x=>x/255):o.tint);
 /*H*/   if(o&&o.scale!==undefined&&!(typeof o.scale==='number'&&o.scale>0&&isFinite(o.scale))||o&&o.tint!==undefined&&!(Array.isArray(t)&&t.length===3&&t.every(x=>typeof x==='number'&&x>=0&&x<=4)))return!!egW('enemyLook: scale must be > 0, tint [r, g, b] (0-4) or 0xrrggbb');
@@ -376,8 +377,8 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ // 改抽自己的亂數 egVR，不動遊戲用的序列；EG.seed(n) 同時重設它。沒開時照舊
 /*H*/ let egVRon=false,egVR=null;
 /*H*/ function egVis(f,force){const w=function(){if(!egVRon&&!force)return f.apply(this,arguments);const g=Math.random;Math.random=egVR||(egVR=mulberry32(20261210));try{return f.apply(this,arguments)}finally{Math.random=g}};return Object.assign(w,f)}
-/*H*/ // 音效分路：warn（預警音）、ui（操作回饋）、fx（一般音效）三路，各是一個接到音效匯流排的增益節點，預設增益 1（音量和沒分路時一樣）。
-/*H*/ // tone()／nz() 接到目前那一路：sfx.<名字> 播放時查 egRoutes（引擎預設 pick→ui，其餘 fx），EG.sound(路, fn) 期間直接呼叫的也走那一路
+/*H*/ // 音效分路 warn／ui／fx：各一個接到音效匯流排的增益節點，預設增益 1
+/*H*/ // tone()／nz() 接到目前那一路：sfx.<名字> 查 egRoutes，EG.sound(路, fn) 期間走那一路
 /*H*/ const EG_ROUTES=['warn','ui','fx'],egRoutes={},egVol={warn:1,ui:1,fx:1};let egRt='fx',egBuses=null;
 /*H*/ function egBus(){if(!egBuses||egBuses.ctx!==AC){egBuses={ctx:AC};for(const r of EG_ROUTES){const g=egBuses[r]=AC.createGain();g.gain.value=egVol[r];g.connect(sfxBus)}}return egBuses[egRt]}
 /*H*/ function egSfxRoute(k,r){if(typeof k!=='string'||!EG_ROUTES.includes(r))return!!egW('sfxRoute: unknown route '+r+' (warn, ui, fx)');egRoutes[k]=r;const f=sfx[k];
@@ -386,8 +387,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/   sound(r,f){if(!EG_ROUTES.includes(r))return egW('sound: unknown route '+r);const p=egRt;egRt=r;try{return f()}finally{egRt=p}},
 /*H*/   sfxVolume(r,v){if(!EG_ROUTES.includes(r)||!(typeof v==='number'&&v>=0&&isFinite(v)))return!!egW('sfxVolume: route warn/ui/fx and a number >= 0');egVol[r]=v;if(egBuses&&egBuses.ctx===AC)egBuses[r].gain.value=v;return true},
 /*H*/   sfxBus:r=>AC&&EG_ROUTES.includes(r)?(egBus(),egBuses[r]):null});
-/*H*/ // 地面發光逐格淡入（CONTENT.render.glowFade 或 EG.glowFade）：減少閃爍開著時，一格開始發光（或換了發光的地形）就從 0 在 secs 秒內升到 max 倍；
-/*H*/ // 沒開減少閃爍時照舊全亮，切換減少閃爍時整片重畫。沒設＝egGK 一律回 1，地面發光的每個像素和原本一樣
+/*H*/ // 地面發光逐格淡入（glowFade）：減少閃爍開著時，新發光的格子在 secs 秒內升到 max 倍；沒設＝egGK 一律回 1
 /*H*/ let egGF=null,egGT=null,egGA=null,egGL=[],egGLit=[],egGLast=0,egGOff=false;
 /*H*/ function egGFok(v){return typeof v==='boolean'||!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>k==='secs'&&typeof v.secs==='number'&&v.secs>0&&isFinite(v.secs)||k==='max'&&typeof v.max==='number'&&v.max>=0&&v.max<=1)}
 /*H*/ function egGK(j,t){if(!egGF)return 1;if(!egFlashOff){if(egGT[j]!==t){if(egGT[j]===255)egGLit.push(j);egGT[j]=t}egGA[j]=1;return 1}
@@ -402,8 +402,7 @@ const runeTex=canvasTex(512,512,(ctx)=>{
 /*H*/ EG.glowFade=egGlowFade;
 /*H*/ // 第 i 格淡入到哪（0–1）；沒在淡入（沒設、沒開減少閃爍、不發光）＝2。像素地磚與夜色的地形發光照它走
 /*H*/ const egGV=i=>egGF&&egFlashOff&&TP[TT[i]].glow?egGA[i]:2;
-/*H*/ // 短位移（EG.jolt）：只動畫面上的樣子，怪物的 e.pos、半徑、擺設的 x/z 與障礙都不動，碰撞與判定照舊。shake＝左右急晃後收住、tremble＝原地細抖、
-/*H*/ // sink＝往下沉再浮回。3D 怪物動牠模型裡包的一層（kit/core.js 的 egInner，和 EG.enemyLook 共用），3D 擺設動 p.g（以 pos0 為準），像素圖由 kit/sprites.js 讀 egJO
+/*H*/ // 短位移（EG.jolt）：只動畫面，判定照舊。3D 怪物動 egInner 那一層，3D 擺設動 p.g（以 pos0 為準），像素圖由 kit/sprites.js 讀 egJO
 /*H*/ const EG_JOLTS={shake:[.5,.08],tremble:[1,.04],sink:[1.2,.5]},egJL=[],egJ0={x:0,y:0,z:0};
 /*H*/ function egInner(e){if(!e.egIn){const g=new THREE.Group();for(const k of [...e.g.children])g.add(k);e.g.add(g);e.egIn=g}return e.egIn}
 /*H*/ function egJO(o,out){out=out||{x:0,y:0,z:0};out.x=out.y=out.z=0;const j=o&&o.egJolt;if(!j)return out;const t=Math.max(0,time-j.t0),u=Math.min(1,t/j.secs),a=j.amp;
