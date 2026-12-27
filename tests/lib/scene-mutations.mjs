@@ -61,5 +61,6 @@ export const SCENE_MUTATIONS = [
   ['const show = !!I.m && up(I.owner) && !egSc;', 'const show = !!I.m && up(I.owner);', 'look'],                                       // decorations stay in the room
   ['else if (o.off) k = 0;', '', 'look'],                                                                                               // tower halos glow in the room
   ["EG.on('sceneEnter', () => { if (!backAway) backAway = new Map(back); back.clear(); state.back = 0; });", '', 'spellkit'],          // field returns leak into the room
+  ['for(const L of loots.splice(0)){scene.remove(L.g);egFreeMat(L.g);L.el.remove()}', '', 'demo'],                                      // loot dropped inside is carried out
   ['fencePosts.visible=fenceRails.visible=true;', '', 'demo'],                                                                            // fences of a scene are not drawn
 ];

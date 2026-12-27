@@ -394,6 +394,55 @@ window.__runFields = async (mode) => {
     const reds = lit.map((p) => p[0]).filter((v, k, L) => !k || Math.abs(v - L[k - 1]) > 6); ok(reds.length <= 4, 'at most 4 steps: ' + reds.join());
   }, 'look');
 
+  // ---------------------------------------------------------------- 17. screens that must not overlap, Tab, numbers carried over (DEVLOG section 10)
+  const Q = (s) => document.querySelector(s), shown = (s) => !Q(s).hidden, SAVE = localStorage.getItem(SAVE_KEY);
+  const act = (i) => { fresh(); Object.assign(story, { on: true, act: i, phase: 'goto', actT0: time, actKills0: 0, actTk0: 0, actLoot0: 0, t0: time }); for (const a of ACTS) if (a.dlg) story.seen.add(a.dlg); player.pos.set(TOWERS[i].x, 0, TOWERS[i].z); };
+  const noFoe = () => { for (const e of enemies) { e.T = Object.assign({}, e.T, { dmg: 0, speed: 0 }); } };
+  const hurts = () => { const h = player.hp; hurtPlayer(7, '測試'); const d = h - player.hp; player.hp = h; return d === 7; };
+  const done = () => { while (dlg) { dlg.then = null; endDialog(); } resultThen = null; Q('#ending').hidden = true; Q('#dead').hidden = true; story.on = false; story.phase = 'idle'; TOWERS.forEach((T) => { setTowerLit(T, false); }); fresh(); if (SAVE === null) localStorage.removeItem(SAVE_KEY); else localStorage.setItem(SAVE_KEY, SAVE); };
+  const boss = () => { fresh(); story.on = true; story.act = ACTS.length - 1; story.t0 = time; player.pos.set(0, 0, 14); startBoss(); story.boss.T = Object.assign({}, story.boss.T, { speed: 0, dmg: 0 }); return story.boss; };
+  test('no harm from the moment a tower is lit until the next act starts fighting', () => {
+    try { act(0); ok(hurts(), 'control: hurt on the way to the tower'); igniteTower(TOWERS[0]); hurtPlayer(1e9, '測試'); ok(player.alive, 'a deadly hit right after lighting does nothing');
+      step(80); ok(shown('#result'), 'the act result opens'); ok(player.alive && !shown('#dead'), 'and nothing else'); ok(!hurts(), 'safe behind the result'); closeResult(); while (dlg) endDialog(); eq(story.phase, 'fight', 'act 2 is on'); ok(hurts(), 'hurt again once the next act fights'); }
+    finally { done(); }
+  });
+  test('no harm after the last tower until the boss fight starts', () => {
+    try { act(ACTS.length - 1); igniteTower(TOWERS[ACTS.length - 1]); step(80); closeResult(); ok(!hurts(), 'safe'); while (dlg) endDialog(); eq(story.phase, 'boss', 'boss fight'); ok(hurts(), 'hurt again'); } finally { done(); }
+  });
+  test('the boss falls: its shock wave is gone, nothing hurts the mage, the ending opens alone', () => {
+    try { const b = boss(); b.shockT = 0; step(20); ok(shocks.length > 0, 'setup: a wave is out'); ok(hurts(), 'control: hurt in the fight'); const m = shocks[0].mesh; killEnemy(b); step(1); eq(shocks.length, 0, 'wave gone'); ok(!m.parent, 'and out of the scene'); hurtPlayer(1e9, '測試'); ok(player.alive, 'nothing hurts');
+      step(200); eq(dlg && dlg.id, EG_FLOW.down, 'the words after the fall'); while (dlg) endDialog(); ok(shown('#ending') && !shown('#dead'), 'ending alone'); hurtPlayer(1e9, '測試'); ok(player.alive, 'nor behind the ending'); }
+    finally { done(); }
+  });
+  test('the boss falls to a spell of a mage who is already down: no words over the death screen, retry goes on to them', () => {
+    try { const b = boss(); hurtPlayer(1e9, '測試'); ok(!player.alive, 'down'); killEnemy(b); step(200); eq(dlg, null, 'no dialogue'); ok(!shown('#ending'), 'no ending'); restart(); eq(dlg && dlg.id, EG_FLOW.down, 'after the retry'); } finally { done(); }
+  });
+  for (const [way, go] of [['the title and a new game', () => { goTitle(); startStory(0); }], ['a retry', () => restart()], ['continue', () => { writeSave(1); goTitle(); Q('#goContinue').onclick(); }], ['free play', () => { goTitle(); startFree(); }]])
+    test('no harm ends with ' + way, () => {
+      for (const lit of [true, false]) try { if (lit) { act(1); igniteTower(TOWERS[1]); } else killEnemy(boss()); ok(!hurts(), 'setup: safe'); if (!lit && way === 'a retry') continue;   // a retry after the fall goes to the ending
+        go(); while (dlg) endDialog(); ok(player.alive && hurts(), 'hurt again (' + (lit ? 'tower' : 'boss') + ')'); } finally { done(); }
+    });
+  test('half health of the boss while the mage is down: no dialogue; a retry closes any open dialogue and drops what follows it', () => {
+    try { const b = boss(); hurtPlayer(1e9, '測試'); b.hp = b.maxhp * .4; step(3); eq(dlg, null, 'silent'); restart(); eq(dlg, null, 'still silent'); story.boss.hp = story.boss.maxhp * .4; step(1); eq(dlg && dlg.id, EG_FLOW.half, 'control: standing, it plays');
+      let n = 0; dlg.then = () => n++; restart(); eq(dlg, null, 'closed by the retry'); ok(Q('#dialog').hidden && !paused, 'box shut, game on'); eq(n, 0, 'the follow-up is dropped'); }
+    finally { done(); }
+  });
+  test('Tab opens the bag only while playing; on the title, pause, settings, death and ending screens the key is left to the browser', () => {
+    const tab = () => { const e = new KeyboardEvent('keydown', { code: 'Tab', bubbles: true, cancelable: true }); window.dispatchEvent(e); const r = (e.defaultPrevented ? 'taken' : 'free') + (shown('#inv') ? '+bag' : ''); if (shown('#inv')) toggleInv(); return r; };
+    try { fresh(); eq(tab(), 'taken+bag', 'control: playing'); togglePause(true); eq(tab(), 'free', 'pause'); openSub('settings', 'pause'); eq(tab(), 'free', 'settings'); backSub('settings'); togglePause(false);
+      hurtPlayer(1e9, '測試'); eq(tab(), 'free', 'down'); fresh(); EG.pause(true, 'test'); eq(tab(), 'free', 'held by an extension'); EG.pause(false, 'test'); story.on = true; story.t0 = time; showEnding(); eq(tab(), 'free', 'ending'); done(); goTitle(); eq(tab(), 'free', 'title'); }
+    finally { EG.pause(false, 'test'); done(); Q('#intro').hidden = true; titleMode(false); }
+  });
+  test('the wave of free play does not make story monsters hit harder', () => {
+    try { fresh(); wave = 10; startStory(0); while (dlg) endDialog(); const e = still(mon('spider', 0, 0)); e.T.dmg = 6; e.pos.set(player.pos.x + .9, 0, player.pos.z); e.atk = 0; for (const o of enemies) if (o !== e) o.alive = false; const h = player.hp; logic(1 / 60); near(h - player.hp, 6, .1, 'one bite'); } finally { done(); }
+  });
+  test('the ending counts terrain kills over the whole run; terrainKills itself still starts over with every reset', () => {
+    try { startStory(0); while (dlg) endDialog(); const kill = (n, kind) => { for (let k = 0; k < n; k++) dealDamage(mon('spider', 5, 5), 1e6, kind); };
+      const k0 = player.kills; eq(k0, 0, 'a new run'); kill(8, 'terrain'); kill(2, 'fire'); eq(terrainKills, 8, 'so far'); hurtPlayer(1e9, '測試'); restart(); eq(terrainKills, 0, 'the engine counter starts over'); kill(1, 'terrain'); kill(1, 'fire');
+      showEnding(); ok(/擊倒 12 隻・地形擊殺 9（75%）/.test(Q('#endSub').textContent), Q('#endSub').textContent); startStory(0); while (dlg) endDialog(); kill(1, 'terrain'); showEnding(); ok(/擊倒 1 隻・地形擊殺 1（100%）/.test(Q('#endSub').textContent), 'a new run counts from 0: ' + Q('#endSub').textContent); }
+    finally { done(); }
+  });
+
   // ---------------------------------------------------------------- 5. sound routes
   // record every connect() made while fn runs: which node feeds which, and the gain each gain node starts at
   const wires = (fn) => { const P = AudioNode.prototype, c0 = P.connect, L = []; P.connect = function (d, ...a) { L.push([this, d]); return c0.call(this, d, ...a); };

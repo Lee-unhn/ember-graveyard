@@ -90,6 +90,10 @@ window.__runScene = async (mode) => {
     step(2); ok(TOWERS[0].light.intensity > 0 && l0 > 0, 'lit tower shines again'); ok(!tomb.off, 'tomb back on');
     eq(EG.leaveScene(), false, 'leaving twice does nothing');
   });
+  test('loot dropped inside stays behind: leaving takes its model and label away, the loot outside comes back alone', () => {
+    fresh(); dropLoot(new THREE.Vector3(2, 0, 2)); const out = loots[loots.length - 1]; EG.enterScene(ROOM); dropLoot(new THREE.Vector3(3, 0, 1), 3); const L = loots.slice(); ok(L.length > 0 && L.every((x) => x.g.parent && x.el.isConnected), 'setup: dropped inside');
+    EG.leaveScene(); eq(loots.length, 1, 'one left'); ok(loots[0] === out, 'the one from outside'); ok(L.every((x) => !x.g.parent && !x.el.isConnected), 'model and label gone');
+  });
   test('back: [x, z] puts the mage there on leaving; enemies of the room are cleared', () => {
     fresh(); EG.enterScene(Object.assign({}, ROOM, { back: [-20, 4] })); dummy('lizard', 2, 2); EG.leaveScene();
     near(player.pos.x, -20, 1e-9, 'x'); near(player.pos.z, 4, 1e-9, 'z'); eq(enemies.length, 0, 'no monster carried out');

@@ -70,6 +70,13 @@ function runSmokeStatic(dir) { const r = spawnSync(process.execPath, [join(dir, 
 // Anything else that differs from main is still a finding.
 const MARK = '/*H*/';
 const REVERSE = [
+  // screens that must not overlap (DEVLOG section 10): no harm while egSafe() (from lighting a tower to the next act, and after the boss falls), Tab for the bag only while egPlay(),
+  // no boss words over a mage who is down, free play's wave dropped, terrain kills of the whole run kept in story.tk for the ending
+  ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){"], ["if(!player.alive||egSafe())return;player.hp-=d;", "if(!player.alive)return;player.hp-=d;"],
+  ["player.kills=0;pickups=0;wave=1;\n", "player.kills=0;pickups=0;\n"], ["t0:time,bestChain:0,tk:0});", "t0:time,bestChain:0});"], ["&&!e.flags.dark&&player.alive){", "&&!e.flags.dark){"],
+  ["if(k>=1||egSafe()){scene.remove(s.mesh);", "if(k>=1){scene.remove(s.mesh);"], ["after(2.8,()=>player.alive&&playDialog(", "after(2.8,()=>playDialog("],
+  ["const s=Math.round(time-story.t0),tk=story.tk||0;", "const s=Math.round(time-story.t0);"], ["地形擊殺 ${tk}（${player.kills?Math.round(tk/player.kills*100):0}%）", "地形擊殺 ${terrainKills}（${player.kills?Math.round(terrainKills/player.kills*100):0}%）"],
+  ["terrainKills++;story.tk++;", "terrainKills++;"],
   // meteor, burning-ground and rite events, projEnd from clearWorld (DEVLOG section 9): one call into kit/core.js's egOb per line; clearWorld leaves projectiles, shock waves, timers,
   // meteors and burning ground to EG.clearEffects, which egRun() on the same line already calls; resetTerrain drops the emission fraction
   ["booms.length=hot.length=emitHot.acc=0;", "booms.length=0;hot.length=0;"],

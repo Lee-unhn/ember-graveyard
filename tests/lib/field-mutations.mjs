@@ -96,4 +96,15 @@ export const FIELD_MUTATIONS = [
   ['ground: o.ground === true ? FLAT : null', 'ground: null', 'set'],                                                                          // the option is ignored
   ['if (f.ground) { qa.y = qb.y = .06; qs.set(0, -1, 0); } else camera', 'camera', 'set'],                                                     // a stretched one still faces the camera
   ["c += egB * max( floor( egM * '", "c += max( floor( egB * '", 'look'],                                                                       // each colour stepped by itself again
+  // screens that must not overlap, Tab, numbers carried over (DEVLOG section 10)
+  ['egSafe=()=>/^(dialog|', 'egSafe=()=>/^(', 'demo'],                                                                                      // a lit tower does not protect
+  ['outro|end)$/.test(', 'end)$/.test(', 'demo'],                                                                                     // nor does a fallen boss
+  ['egSafe=()=>/^(', 'egSafe=()=>egSafe.s=egSafe.s||/^(', 'demo'],   // the protection never ends
+  ['if(k>=1||egSafe()){', 'if(k>=1){', 'demo'],                                                                                             // the shock wave outlives the boss
+  ['&&!e.flags.dark&&player.alive){', '&&!e.flags.dark){', 'demo'],                                                                         // half-health words over the death screen
+  ['after(2.8,()=>player.alive&&playDialog(', 'after(2.8,()=>playDialog(', 'demo'],                                                         // the words after the fall over the death screen
+  ['if(dlg){dlg.then=null;endDialog()}for(const k in cds)', 'for(const k in cds)', 'demo'],                                                 // an open dialogue is carried into the retry
+  ["if(e.code==='Tab'&&egPlay()){", "if(e.code==='Tab'){", 'demo'],                                                                         // Tab opens the bag behind every screen
+  ['pickups=0;wave=1;', 'pickups=0;', 'demo'],                                                                                              // story monsters hit as hard as the last free-play wave
+  ['tk=story.tk||0;', 'tk=terrainKills;', 'demo'],                                                                                          // the ending forgets the terrain kills before a retry
 ];
