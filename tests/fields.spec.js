@@ -533,6 +533,62 @@ window.__runFields = async (mode) => {
     finally { EG.sfxRoute('hurt', 'fx'); EG.sfxVolume('fx', 1); }
   });
 
+  test('the chain tag is shown for as long as the chain can go on, 1.2 s', () => {
+    try { fresh(); const e = mon('spider', 9, 9); onTerrainKill(e); onTerrainKill(e); time += 1.15; updateTerrain(1e-6); ok(shown('#chainTag'), 'still counting'); onTerrainKill(e); eq(chainN, 3, 'and it does go on'); time += 1.25; updateTerrain(1e-6); ok(!shown('#chainTag'), 'gone'); onTerrainKill(e); eq(chainN, 1, 'starts over'); } finally { fresh(); }
+  }, 'demo');
+  test('terrain finishes a boss that has less health left than one portion of terrain damage', () => {
+    try { const b = boss(); TT[cellOf(b.pos.x, b.pos.z)] = TER.FIRE; const m = TP[TER.FIRE].ed * 2; b.hp = 5; b.tacc = 0; terrainEffects(b, 4 / m); ok(b.alive, 'setup: 4 of 5'); terrainEffects(b, 1.5 / m); ok(!b.alive, 'down at 5.5 of 5');
+      const c = boss(); TT[cellOf(c.pos.x, c.pos.z)] = TER.FIRE; c.tacc = 0; const h = c.hp; terrainEffects(c, 11 / m); eq(c.hp, h, 'a healthy one: nothing below 12'); terrainEffects(c, 2 / m); near(h - c.hp, 13, .01, 'then the whole portion'); } finally { done(); }
+  }, 'demo');
+  // rock tiles: a square grid patch of radius R around (0, 0) on bare soil
+  const rock = (R, T = TER.OBSID) => { TT.fill(TER.SOIL); for (let i = 0; i < GN * GN; i++) { const c = cellCenter(i); if (Math.hypot(c.x, c.z) <= R) TT[i] = T; } };
+  const inRock = (p) => TP[tileAt(p.x, p.z)].solid;
+  test('rock that hardens around someone lets them out: standing or walking, any patch size, body and frame rate; one way at a time, no jump', () => {
+    try { for (const R of [.8, 1.5, 2.5, 3.5, 6]) for (const r of [.35, .45, .8]) { rock(R); for (let k = 0; k < 60; k++) { const t = k * 2.399, d = R * .9 * Math.sqrt((k + .5) / 60), s = { x: Math.cos(t) * d, z: Math.sin(t) * d }; if (!inRock(s)) continue;
+        let p = { ...s }, n = 0; while (inRock(p) && n++ < 60) { const q = { ...p }; solidPush(p, r); ok(Math.hypot(p.x - q.x, p.z - q.z) <= .5 + 1e-9, 'no jump'); } ok(n <= 2 * R + 2, 'standing, R ' + R + ' r ' + r + ': ' + n + ' steps');
+        for (let j = 0; j < 30; j++) solidPush(p, r); ok(!inRock(p) && Math.hypot(p.x, p.z) < R + 2.5, 'stays out, next to the patch');
+        for (const dt of [1 / 60, 1 / 30, 1 / 20]) for (const a of [0, 1, 2.2, 3.9, 5.1]) { p = { ...s }; let i = 0; for (; i < 60 && inRock(p); i++) { p.x += Math.cos(a) * 6.2 * dt; p.z += Math.sin(a) * 6.2 * dt; solidPush(p, r); } ok(i < 60, 'walking ' + a + ' at ' + 1 / dt + ' fps, R ' + R); } } } }
+    finally { resetTerrain(); fresh(); }
+  }, 'demo');
+  test('a rock wall holds: walking into it never comes out on the other side, also at 20 fps and at an angle; a body that touches a tile is still pushed clear', () => {
+    try { TT.fill(TER.SOIL); for (let z = -12; z < 12; z++) TT[cellOf(3.5, z + .5)] = TER.OBSID;
+      for (const dt of [1 / 60, 1 / 20]) for (const a of [0, .5, -.9, 1.3]) for (const r of [.35, .45, .8]) { const p = { x: 0, z: .3 }; let far = 0; for (let i = 0; i * dt < 1.4; i++) { p.x += Math.cos(a) * 6.2 * dt; p.z += Math.sin(a) * 6.2 * dt; solidPush(p, r); far = Math.max(far, p.x); } ok(far <= 3 - r + 1e-9, 'angle ' + a + ': ' + far); }
+      const e = { x: 4, z: .5 }; solidPush(e, .4); solidPush(e, .4); near(e.x, 4.4, 1e-5, 'exactly on the edge of a tile: pushed clear'); near(e.z, .5, 1e-5, 'straight'); }
+    finally { resetTerrain(); fresh(); }
+  }, 'demo');
+  test('blink sees the same rock as before: a spot is taken when its tile or a tile within reach is rock, also exactly on an edge', () => {
+    try { rock(2.5); let n = 0; for (let x = -4; x <= 4; x += .125) for (let z = -4; z <= 4; z += .125) { let want = false; for (let i = 0; i < GN * GN; i++) if (TP[TT[i]].solid) { const c = cellCenter(i); if (Math.hypot(Math.max(0, Math.abs(x - c.x) - .5), Math.max(0, Math.abs(z - c.z) - .5)) < .4) { want = true; break; } }
+        const p = { x, z }; solidPush(p, .4); eq(p.x !== x || p.z !== z, want, 'at ' + x + ', ' + z); n += want; } ok(n > 1000, 'spots in rock: ' + n); }
+    finally { resetTerrain(); fresh(); }
+  }, 'demo');
+
+  // ---------------------------------------------------------------- 19. keyboard and touch (enableTouch stays on, so these run last)
+  test('Space belongs to the page while nobody plays (check boxes, menu buttons); in play, in a dialogue and on the result screen the game keeps it', () => {
+    const space = () => { const e = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }); (document.activeElement || document.body).dispatchEvent(e); dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); return e.defaultPrevented; };
+    try {
+      fresh(); ok(space(), 'in play: kept'); togglePause(true); ok(!space(), 'pause menu: free'); openSub('settings', 'pause'); Q('#sShake').focus(); ok(!space(), 'check box in the settings: free'); backSub('settings'); togglePause(false); ok(space(), 'back in play: kept');
+      playDialog(EG_FLOW.half, null); const i0 = dlg.i; ok(space(), 'dialogue: kept'); space(); ok(!dlg || dlg.i > i0, 'and it turns the page'); while (dlg) endDialog();
+      let next = 0; showResult(0, () => next++); ok(space(), 'result: kept'); eq(next, 1, 'and it goes on');
+      fresh(); player.alive = false; ok(!space(), 'fallen: free'); fresh(); goTitle(); ok(!space(), 'title: free');
+    } finally { fresh(); Q('#intro').hidden = true; titleMode(false); }
+  }, 'demo');
+  const touch = (el, type, id, x, y) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { changedTouches: [{ identifier: id, clientX: x, clientY: y }] }));
+  test('joystick: a window that loses focus lets go of the finger, so the next touch steers again', () => {
+    fresh(); EGControls.enableTouch(); const z = Q('#touchZone'), m = () => ['up', 'down', 'left', 'right'].filter((n) => keys[KB[n]]).join();
+    try { touch(z, 'touchstart', 1, 100, 200); touch(z, 'touchmove', 1, 100, 150); eq(m(), 'up', 'setup: walking'); dispatchEvent(new Event('blur')); eq(m(), '', 'stopped'); eq(Q('#joyBase').style.display, 'none', 'stick put away');
+      touch(z, 'touchmove', 1, 100, 150); eq(m(), '', 'the old finger steers no more'); touch(z, 'touchstart', 2, 100, 200); touch(z, 'touchmove', 2, 150, 200); eq(m(), 'right', 'a new touch does'); }
+    finally { EGControls.joyEnd(); }
+  }, 'demo');
+  test('fireball tile: a tap shorter than a frame casts once; a tap during another spell waits its turn, once; holding keeps firing', () => {
+    EGControls.enableTouch(); const el = Q('.sk[data-s=fire]'), tap = () => { touch(el, 'touchstart', 5, 1, 1); touch(el, 'touchend', 5, 1, 1); }; let n = 0; const f = (id) => { if (id === 'fire') n++; }; EG.on('cast', f);
+    try { fresh(); tap(); eq(n, 1, 'cast'); ok(!lmb, 'finger up'); step(90); eq(n, 1, 'and only once');
+      fresh(); n = 0; touch(el, 'touchstart', 5, 1, 1); step(3); touch(el, 'touchend', 5, 1, 1); step(90); eq(n, 1, 'a slower tap: once too');
+      fresh(); n = 0; tryCast('meteor'); step(2); tap(); eq(n, 0, 'not yet'); step(120); eq(n, 1, 'after the other spell, once');
+      fresh(); n = 0; tap(); step(2); tap(); tap(); step(90); ok(n <= 2, 'three quick taps never give more than two: ' + n);
+      fresh(); n = 0; touch(el, 'touchstart', 5, 1, 1); step(120); touch(el, 'touchend', 5, 1, 1); const held = n; step(60); ok(held >= 4 && held <= 6, 'held for 2 s: ' + held); eq(n, held, 'stops with the finger'); }
+    finally { EG.off('cast', f); lmb = false; fresh(); }
+  }, 'demo');
+
   for (const [name, fn] of tests) {
     try { await fn(); results.push({ name, ok: true }); }
     catch (e) { results.push({ name, ok: false, err: e instanceof AssertError ? e.message : String(e && e.stack || e) }); }

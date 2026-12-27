@@ -8,7 +8,7 @@ function shake(a){if(!SET.reduceShake)shakeAmt=Math.max(shakeAmt,a)}
 function freezeFrame(s){if(!SET.reduceShake)hitStop=Math.max(hitStop,s)}
 const stats={fire:0,spell:0,hp:0,cast:0,move:0,light:0};
 const castMul=()=>1+stats.cast/100, spellMul=()=>egGearMul(1+stats.spell/100), fireMul=()=>egGearMul((1+stats.fire/100)*spellMul());
-// 法術參數表（預設值）；執行中一律經 spellP(id) 讀 SPELLS 這份可覆寫的副本（EG.setSpellParams，見 CONTENT-API.md）
+// 法術參數表（預設值）；執行中一律經 spellP(id) 讀 SPELLS 這份可覆寫的副本（見 CONTENT-API.md）
 const SPELL_DEF={fire:{cd:.36,dur:.3,rel:.5,shots:3,spread:.2,damage:34,radius:2.2,speed:19,life:1.3,homingTurn:0,homingCone:0},
   bolt:{cd:1.05,dur:.38,rel:.45,damage:30,bounces:6,range:7.5,firstHop:.88,decay:.92,hopDelay:.075},
   meteor:{cd:5,dur:.72,rel:.6,drops:10,damage:60,radius:2.7,burnRadius:2.2,burnTime:3.5,spread:4.4,interval:.17,sizeMin:.8,sizeMax:1.05,pattern:'scatter',arcLength:8,arcMinRadius:0},
@@ -151,7 +151,7 @@ function updateProjs(dt){
     if(p.kind==='fire'){egHome(p,dt);fireTrail(p,dt)}
     else{
       rate(p.acc,'arc',16,dt,()=>bolt(p.pos,p.pos.clone().add(randUnit().multiplyScalar(rand(.6,1.2))),.16,.08,false));
-      rate(p.acc,'gnd',7,dt,()=>{const a=rand(0,TAU),r=rand(.6,1.8),g=new V3(p.pos.x+Math.cos(a)*r,.05,p.pos.z+Math.sin(a)*r);bolt(p.pos,g,.22,.12,false);applyEl(cellOf(g.x,g.z),'bolt');
+      rate(p.acc,'gnd',7,dt,()=>{const a=rand(0,TAU),r=rand(.6,1.8),g=new V3(p.pos.x+Math.cos(a)*r,.05,p.pos.z+Math.sin(a)*r);bolt(p.pos,g,.22,.12,false);egCur=p.c;applyEl(cellOf(g.x,g.z),'bolt');egCur=null;
         for(let k=0;k<6;k++){const d=randUnit();ADD.emit({x:g.x,y:.1,z:g.z,vx:d.x*3,vy:Math.abs(d.y)*3,vz:d.z*3,kind:3,fm:2,frame:0,life:.3,s0:.15,s1:.03,grav:10,r:.6,g:.85,b:1,a0:1,a1:0})}});
     }
     let hit=null;for(const e of enemies){if(e.alive&&Math.hypot(e.pos.x-p.pos.x,e.pos.z-p.pos.z)<e.radius+.45){hit=e;break}}

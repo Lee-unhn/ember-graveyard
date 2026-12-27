@@ -90,6 +90,20 @@ window.__runScene = async (mode) => {
     step(2); ok(TOWERS[0].light.intensity > 0 && l0 > 0, 'lit tower shines again'); ok(!tomb.off, 'tomb back on');
     eq(EG.leaveScene(), false, 'leaving twice does nothing');
   });
+  test('a fireball with spell extensions blows up at the room edge like a plain one, and still flies to 44 m on the field', () => {
+    const far = (room, set) => { fresh(); if (room) ok(EG.enterScene(ROOM), 'entered'); EG.setSpellParams('fire', Object.assign({ shots: 1, life: 9 }, set)); player.pos.set(0, 0, 0); for (const p of props) p.state = 'gone';
+      const n0 = EGSpellkit.skProjs.length; spawnFireball(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)); const own = EGSpellkit.skProjs.length > n0, L = own ? EGSpellkit.skProjs : projs, p = L[L.length - 1]; eq(own, !!set.pierce, 'setup: whose list');
+      let z = 0, n = 0; while (!p.dead && n++ < 400) { step(1); z = Math.max(z, Math.hypot(p.pos.x, p.pos.z)); } ok(p.dead, 'ended'); if (room) EG.leaveScene(); return z; };
+    try { const plain = far(true, {}), special = far(true, { pierce: true }); ok(plain > 11.4 && plain < 12.2, 'plain: ' + plain); near(special, plain, 0.35, 'special as far as plain'); const field = far(false, { pierce: true }); ok(field > 43.9 && field < 44.5, 'on the field: ' + field); }
+    finally { if (EG.scene()) EG.leaveScene(); fresh(); }
+  }, ['spellkit']);
+  test('the tiles outside a room are solid too: whoever ends up in one comes back into the room, never farther out', () => {
+    for (const def of [ROOM, { name: 'box', shape: 'rect', w: 14, h: 8, center: [1, 1], floor: 'GRASS', spawn: [0, 0] }]) { fresh(); ok(EG.enterScene(def), 'entered ' + def.name);
+      try { let n = 0; for (let i = 0; i < TT.length; i += 7) { const c = cellCenter(i); if (TT[i] !== TER.VOID || Math.hypot(c.x, c.z) > 14) continue; n++; const p = { x: c.x + .3, z: c.z - .2 }; let k = 0; while (TT[cellOf(p.x, p.z)] === TER.VOID && k++ < 40) pushOut(p, .45); ok(k < 40, 'back from ' + c.x + ', ' + c.z); for (let j = 0; j < 10; j++) pushOut(p, .45); ok(egInside(p.x, p.z, 0) && TT[cellOf(p.x, p.z)] !== TER.VOID, 'and it stays'); } ok(n > 20, 'tried ' + n);
+        for (let a = 0; a < 6.28; a += .2) { const p = { x: 0, z: 0 }; for (let i = 0; i < 80; i++) { p.x += Math.cos(a) * .31; p.z += Math.sin(a) * .31; pushOut(p, .45); ok(egInside(p.x, p.z, 0), 'walking out at ' + a); } } }
+      finally { EG.leaveScene(); } }
+    fresh();
+  }, ['demo']);
   test('loot dropped inside stays behind: leaving takes its model and label away, the loot outside comes back alone', () => {
     fresh(); dropLoot(new THREE.Vector3(2, 0, 2)); const out = loots[loots.length - 1]; EG.enterScene(ROOM); dropLoot(new THREE.Vector3(3, 0, 1), 3); const L = loots.slice(); ok(L.length > 0 && L.every((x) => x.g.parent && x.el.isConnected), 'setup: dropped inside');
     EG.leaveScene(); eq(loots.length, 1, 'one left'); ok(loots[0] === out, 'the one from outside'); ok(L.every((x) => !x.g.parent && !x.el.isConnected), 'model and label gone');

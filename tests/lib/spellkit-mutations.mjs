@@ -73,6 +73,8 @@ export const SPELLKIT_MUTATIONS = [
   // a rooted monster (DEVLOG section 11)
   [' e.sk.at = e.pos.clone();', '', 'spellkit'],                                                                                             // it steps, bites and shoves, then is put back
   ['*tm*dt;egHold(e);', '*tm*dt;', 'spellkit'],                                                                                             // it shoves from where it would have stepped
+  ["egCur = p.c; spellEv('reflect'", "spellEv('reflect'", 'spellkit'],                                                                          // a bounce forgets its cast
+  ["egCur=p.c;applyEl(cellOf(g.x,g.z),'bolt');egCur=null;", "applyEl(cellOf(g.x,g.z),'bolt');", 'spellkit'],                                                      // wisps lit by the arcs of an orb forget the cast
   // sprite poses
   ["s.pose && C.an['pose:' + s.pose] ? 'pose:' + s.pose :", '', 'sprites'],                                                                // poses never shown
   ['x.egPose && x.egPose.until > time ? x.egPose.name', 'x.egPose ? x.egPose.name', 'sprites'],                                             // poses never run out

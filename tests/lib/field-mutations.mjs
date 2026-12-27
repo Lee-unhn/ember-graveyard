@@ -126,4 +126,14 @@ export const FIELD_MUTATIONS = [
   ['b = G.snap[i] = new Uint8Array(n * S)', 'b = new Uint8Array(n * S); G.old[i] = G.shown[i]; const o1 = 0', 'set'],                                                   // and jumps to the full tile it was fading to
   ['z = f < 1 && G.snap[nb[q]]', 'z = null', 'set'],                                                                                       // so do the sides on its neighbours
   ['qs.set(0, 1, 0);', 'qs.set(0, -1, 0);', 'set'],                                                                                    // a strip on the ground lies upside down
+  // rock, terrain and the chain tag (DEVLOG section 13)
+  ['if(c&&c.solid){let m=1e9', 'if(0){let m=1e9', 'demo'],                                                                                 // rock that hardens around someone keeps them
+  ['m=Math.min(1,.5/m);p.x+=X*m', 'm=Math.min(1,.2/m);p.x+=X*m', 'demo'],                                                                  // out more slowly than they walk in
+  ['else{p.x+=1e-6;p.z+=1e-6}', '', 'demo'],                                                                                               // nobody on the edge of a tile is pushed
+  ['if(e.tacc>=12||e.tacc>=e.hp){', 'if(e.tacc>=12){', 'demo'],                                                                            // a boss at 5 health walks out of the fire
+  ['time-chainT>1.2', 'time-chainT>1.4', 'demo'],                                                                                          // the tag outlives the chain
+  // keyboard and touch (DEVLOG section 13)
+  ['if(dlg||r||egPlay())e.preventDefault();', 'e.preventDefault();', 'demo'],                                                              // Space toggles no check box
+  ["  addEventListener('blur', joyEnd);", '', 'demo'],                                                                                      // the stick waits for a finger that is gone
+  ["if (s === 'fire') lmb = true; tryCast(s);", "if (s === 'fire') lmb = true; else tryCast(s);", 'demo'],                                 // a short tap on the fireball is lost
 ];

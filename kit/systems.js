@@ -42,7 +42,7 @@ const KB_DEFAULT={up:'KeyW',left:'KeyA',down:'KeyS',right:'KeyD',fire:'Digit1',b
 const KB=Object.assign({},KB_DEFAULT);try{const k=JSON.parse(localStorage.getItem(EG_KEY('eg-keys'))||'{}');for(const n in KB_DEFAULT)if(typeof k[n]==='string')KB[n]=k[n]}catch(e){}
 const keys={},mouse=new THREE.Vector2(),aim=new V3(),ray=new THREE.Raycaster(),gplane=new THREE.Plane(new V3(0,1,0),0);let lmb=false;
 addEventListener('keydown',e=>{keys[e.code]=true;
-  if(e.code==='Space'){e.preventDefault();if(dlg)nextLine();else if(!$('#result').hidden)closeResult();return}
+  if(e.code==='Space'){const r=!$('#result').hidden;if(dlg||r||egPlay())e.preventDefault();if(dlg)nextLine();else if(r)closeResult();return}
   if(e.code==='Tab'&&egPlay()){e.preventDefault();toggleInv()}if(e.code===KB.inv&&!egMod(e))toggleInv();
   if(e.code==='KeyR'&&!$('#dead').hidden)restart();
   const m=['fire','bolt','meteor','blood'].find(s=>KB[s]===e.code);if(m&&!egMod(e))tryCast(m);

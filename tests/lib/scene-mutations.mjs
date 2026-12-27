@@ -63,4 +63,5 @@ export const SCENE_MUTATIONS = [
   ["EG.on('sceneEnter', () => { if (!backAway) backAway = new Map(back); back.clear(); state.back = 0; });", '', 'spellkit'],          // field returns leak into the room
   ['for(const L of loots.splice(0)){scene.remove(L.g);egFreeMat(L.g);L.el.remove()}', '', 'demo'],                                      // loot dropped inside is carried out
   ['fencePosts.visible=fenceRails.visible=true;', '', 'demo'],                                                                            // fences of a scene are not drawn
+  ['const out = !egInside(p.pos.x, p.pos.z, 1.5);', 'const out = Math.hypot(p.pos.x, p.pos.z) > 44;', 'spellkit'],                    // fireballs with extensions leave the room
 ];

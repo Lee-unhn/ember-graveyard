@@ -153,6 +153,8 @@ async function menusFlow() {
     await p.key('ArrowLeft', 'ArrowLeft');
     rep.ok(await p.waitFor(`Math.abs(SET.bright - 1.3) < 1e-9 && JSON.parse(localStorage.getItem('eg-settings')).bright === 1.3`, 3000), 'arrow key lowers screen brightness and the value is saved');
     await p.key('ArrowRight', 'ArrowRight');                // one press back up to the 140% default so the rest of the run sees the normal picture
+    await p.evaluate(`document.querySelector('#sShake').focus()`); const sh = [await p.evaluate(`SET.reduceShake`)]; for (let k = 0; k < 2; k++) { await p.key('Space', ' ', ' '); await sleep(80); sh.push(await p.evaluate(`SET.reduceShake`)); }
+    rep.ok(sh[1] === !sh[0] && sh[2] === sh[0], 'Space ticks and unticks a check box in the settings', sh);
     await p.key('Escape', 'Escape');
     rep.ok(await p.evaluate(`document.querySelector('#settings').hidden && ${shown('#intro')}`), 'Esc returns from settings to the title');
     // story start, skip the opening
