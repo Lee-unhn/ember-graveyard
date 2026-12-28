@@ -303,15 +303,14 @@ function selftest() {
   const before = failures; staticGates(dir); const caught = failures - before;
   failures = before; rmSync(dir, { recursive: true, force: true });
   caught >= 3 ? ok(`poisoned copy tripped ${caught} gates (host, syntax, path)`) : bad(`poisoned copy tripped only ${caught} gates`);
-  // the code budget bites at the byte: a copy padded with an extra local script to exactly the limit passes every gate, one byte more fails exactly one (DEVLOG #45)
+  // the code budget bites at the byte: a copy padded with spaces to exactly the limit passes every gate, one byte more fails exactly one (DEVLOG #45)
   const budgetTrips = (extra) => {
     const d = mkdtempSync(join(tmpdir(), 'eg-budget-'));
     try {
-      siteCopy(d);
-      writeFileSync(join(d, 'index.html'), readFileSync(join(ROOT, 'index.html'), 'utf8').replace('<script src="kit/character.js" defer></script>', '$&\n<script src="pad.js" defer></script>'));
-      writeFileSync(join(d, 'pad.js'), '');
+      siteCopy(d); cpSync(join(ROOT, 'index.html'), join(d, 'index.html'));
       const { html, scripts } = pageSources(d), used = Buffer.byteLength(html) + ownCode(scripts).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
-      writeFileSync(join(d, 'pad.js'), '/*' + 'x'.repeat(MAX_CODE_BYTES - used - 4 + extra) + '*/');
+      // spaces after an existing script: works however few bytes are left (an extra script tag alone needs about 45, and 17 were left)
+      const pad = join(d, 'kit/character.js'); writeFileSync(pad, readFileSync(pad, 'utf8') + ' '.repeat(Math.max(0, MAX_CODE_BYTES - used + extra)));
       const b0 = failures; staticGates(d); const n = failures - b0; failures = b0; return n;
     } finally { rmSync(d, { recursive: true, force: true }); }
   };

@@ -416,3 +416,4 @@ Chrome 一啟動就在背景下載自己的元件（每次約 20 MB），被測�
 - `tests/lib/browser.mjs` 新增 `startChrome`／`shut`，`scripts/smoke.mjs` 也改用它：關掉元件更新、背景連線、擴充功能與同步；Chrome 的暫存指到自己的設定檔資料夾，關閉時一起刪。
 - 刪不掉就每 0.3 秒再試，最多 20 次；測試中途結束的，離開 Node 前收掉。
 - 已經結束的程序不再送結束指令（程序編號可能被別的程式用了）；Chrome 沒開成時報錯並收乾淨。
+- `node scripts/smoke.mjs --selftest` 會當掉（`Invalid count value: -24`）：程式大小上限只剩 17 B，自測另外塞的 script 標籤與註解約要 45 B（同 #128）。改成在既有檔案尾端補空白，剩幾個位元組都能測；上限不變。
