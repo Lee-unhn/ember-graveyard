@@ -10,10 +10,11 @@ import { join, dirname, extname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import vm from 'node:vm';
 import { pageSources } from '../tests/lib/pagesrc.mjs';
+import { startChrome, shut } from '../tests/lib/browser.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_BYTES = 150 * 1024;
@@ -76,7 +77,7 @@ function walk(dir, out = [], root = dir, ign = ignoredSet(root)) {
   return out;
 }
 
-export function staticGates(root) {
+export function staticGates(root, maxCode = MAX_CODE_BYTES) {
   const page = join(root, 'index.html');
   const { html, scripts: pageScripts, localFiles } = pageSources(root);
   const localText = ownCode(pageScripts).map((s) => s.text).join('\n');
@@ -87,7 +88,7 @@ export function staticGates(root) {
   bytes <= MAX_BYTES ? ok(`size ${bytes} B <= ${MAX_BYTES}`) : bad(`size ${bytes} B > ${MAX_BYTES}`);
   // the game code used to sit inside index.html; after the engine/content split the same budget idea covers page + every local script the page loads (kit/, content/, anything else added later; the model and voice files are data loaded at run time, not counted)
   const codeBytes = bytes + ownCode(pageScripts).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
-  codeBytes <= MAX_CODE_BYTES ? ok(`page code (index + every local script) ${codeBytes} B <= ${MAX_CODE_BYTES}`) : bad(`page code ${codeBytes} B > ${MAX_CODE_BYTES}`);
+  codeBytes <= maxCode ? ok(`page code (index + every local script) ${codeBytes} B <= ${maxCode}`) : bad(`page code ${codeBytes} B > ${maxCode}`);
   const kitDir = join(root, 'kit'), onDemand = existsSync(kitDir) ? readdirSync(kitDir).filter((f) => f.endsWith('.js') && !localFiles.includes('kit/' + f)) : [];
   const odBytes = onDemand.reduce((n, f) => n + statSync(join(kitDir, f)).size, 0);
   odBytes <= MAX_ONDEMAND_BYTES ? ok(`on-demand engine modules (${onDemand.join(', ') || 'none'}) ${odBytes} B <= ${MAX_ONDEMAND_BYTES}`) : bad(`on-demand engine modules ${odBytes} B > ${MAX_ONDEMAND_BYTES}`);
@@ -174,8 +175,8 @@ async function browserProbe(root, liveUrl) {
   const url = liveUrl || `http://127.0.0.1:${srv.address().port}/index.html`;
   console.log('  probing ' + url);
   const prof = mkdtempSync(join(tmpdir(), 'eg-probe-'));
-  const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-    '--window-size=1280,800', '--no-first-run', '--no-default-browser-check', ...(process.env.EG_AUDIBLE ? [] : ['--mute-audio', '--disable-audio-output']), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = startChrome(prof, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--window-size=1280,800', '--no-first-run', '--no-default-browser-check', ...(process.env.EG_AUDIBLE ? [] : ['--mute-audio', '--disable-audio-output']), 'about:blank']);
   try {
     const wsUrl = await new Promise((res, rej) => {
       let buf = ''; const t = setTimeout(() => rej(new Error('Chrome did not start')), 20000);
@@ -281,8 +282,7 @@ async function browserProbe(root, liveUrl) {
     if (fontMiss.length) console.log(`  NOTE web font did not load (${fontMiss.length}), the page used system fonts: ${fontMiss[0]}`);
     ws.close();
   } catch (e) { bad('probe crashed: ' + e.message); }
-  // Windows: proc.kill() leaves Chrome's child processes running and they slow every later suite (DEVLOG #32, #34)
-  finally { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); else proc.kill(); srv.close(); await sleep(300); try { rmSync(prof, { recursive: true, force: true }); } catch {} }
+  finally { srv.close(); await shut(prof, proc); }
 }
 
 // ---------------------------------------------------------------- self-test
@@ -303,15 +303,14 @@ function selftest() {
   const before = failures; staticGates(dir); const caught = failures - before;
   failures = before; rmSync(dir, { recursive: true, force: true });
   caught >= 3 ? ok(`poisoned copy tripped ${caught} gates (host, syntax, path)`) : bad(`poisoned copy tripped only ${caught} gates`);
-  // the code budget bites at the byte: a copy padded with an extra local script to exactly the limit passes every gate, one byte more fails exactly one (DEVLOG #45)
+  // the code budget bites at the byte: a copy padded with spaces to exactly the limit passes every gate, one byte more fails exactly one (DEVLOG #45)
   const budgetTrips = (extra) => {
     const d = mkdtempSync(join(tmpdir(), 'eg-budget-'));
     try {
-      siteCopy(d);
-      writeFileSync(join(d, 'index.html'), readFileSync(join(ROOT, 'index.html'), 'utf8').replace('<script src="kit/character.js" defer></script>', '$&\n<script src="pad.js" defer></script>'));
-      writeFileSync(join(d, 'pad.js'), '');
+      siteCopy(d); cpSync(join(ROOT, 'index.html'), join(d, 'index.html'));
       const { html, scripts } = pageSources(d), used = Buffer.byteLength(html) + ownCode(scripts).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
-      writeFileSync(join(d, 'pad.js'), '/*' + 'x'.repeat(MAX_CODE_BYTES - used - 4 + extra) + '*/');
+      // spaces after an existing script: works however few bytes are left (an extra script tag alone needs about 45, and 17 were left)
+      const pad = join(d, 'kit/character.js'); writeFileSync(pad, readFileSync(pad, 'utf8') + ' '.repeat(Math.max(0, MAX_CODE_BYTES - used + extra)));
       const b0 = failures; staticGates(d); const n = failures - b0; failures = b0; return n;
     } finally { rmSync(d, { recursive: true, force: true }); }
   };
@@ -319,13 +318,14 @@ function selftest() {
   atLimit === 0 && overLimit === 1 ? ok(`code budget: exactly ${MAX_CODE_BYTES} B passes, one byte more fails`) : bad(`code budget gate: at the limit ${atLimit} failures, one byte over ${overLimit} failures (want 0 and 1)`);
   // scripts only from this site, libraries only as pinned (DEVLOG #167): a clean copy passes, each planted defect turns the gates red
   const T3 = '<script src="vendor/three/r128/three.min.js"></script>', GL = '<script src="vendor/three/r128/GLTFLoader.js" defer></script>';
+  // (room for the planted tags: the size gate has its own test above)
   const vendorTrips = (html, file) => {
     const d = mkdtempSync(join(tmpdir(), 'eg-vendor-'));
     try {
       siteCopy(d); const h0 = readFileSync(join(ROOT, 'index.html'), 'utf8');
       if (!h0.includes(T3) || !h0.includes(GL)) return -1;
       writeFileSync(join(d, 'index.html'), html ? html(h0) : h0); if (file) file(d);
-      const b0 = failures; staticGates(d); const n = failures - b0; failures = b0; return n;
+      const b0 = failures; staticGates(d, MAX_CODE_BYTES + 1024); const n = failures - b0; failures = b0; return n;
     } finally { rmSync(d, { recursive: true, force: true }); }
   };
   const oneByte = (d) => { const p = join(d, 'vendor/three/r128/three.min.js'), b = readFileSync(p), i = b.indexOf('2010-2021'); b[i + 8] = 0x32; writeFileSync(p, b); }; // "2021" -> "2022" in the licence comment: still compiles

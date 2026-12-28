@@ -1,5 +1,5 @@
 // Shared headless-Chrome helper (zero dependencies: Node 18+ built-in fetch/WebSocket + Chrome DevTools Protocol).
-import { readFileSync, existsSync, statSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -28,6 +28,26 @@ export function serve(root = ROOT) {
   return new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv)));
 }
 
+// Every Chrome the tests start: profile folder -> process. A killed Chrome keeps files locked for a moment, so one failed delete is
+// tried again, and whatever a run that ended early left open is closed when Node exits.
+const open = new Map();
+// proc.kill() only ends Chrome's launcher process on Windows; its renderer/GPU children survive and keep the CPU busy,
+// which slowed (and stalled) the next Chrome a suite opened. Kill the whole tree instead, but never a process id that already ended.
+const killTree = (proc) => { if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 15000 }); else proc.kill(); };
+export const shut = async (prof, proc) => { if (!open.has(prof)) return; killTree(proc);
+  for (let i = 0; i < 20; i++) { await sleep(300); try { rmSync(prof, { recursive: true, force: true }); open.delete(prof); return; } catch {} }
+  console.warn('[browser] profile still locked, left for the exit handler: ' + prof); };
+process.on('exit', () => { for (const [dir, proc] of open) { killTree(proc); try { rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); } catch {} } });
+/** Start Chrome with profile folder `prof`. Chrome downloads its own components in the background (about 20 MB a start) and leaves them
+ *  in the system temp folder when it is killed: switch that off, and keep its temp files inside the profile so they go with it. */
+export function startChrome(prof, args) {
+  const tmp = join(prof, 'tmp'); mkdirSync(tmp, { recursive: true });
+  const proc = spawn(findChrome(), ['--disable-component-update', '--disable-background-networking', '--disable-extensions', '--disable-sync', '--disable-default-apps', ...args],
+    { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
+  open.set(prof, proc); return proc;
+}
+
 /** Launch Chrome, open `url`, return helpers. `errors` collects page exceptions, console.error and network errors. */
 // `init`: script source run in the page before any of its own scripts (e.g. spriteInit() below)
 export async function openPage(url, { width = 1280, height = 800, mobile = false, init = '' } = {}) {
@@ -37,14 +57,17 @@ export async function openPage(url, { width = 1280, height = 800, mobile = false
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check', ...(process.env.EG_AUDIBLE ? [] : ['--mute-audio', '--disable-audio-output']), '--autoplay-policy=no-user-gesture-required', 'about:blank'];
   if (process.platform === 'linux') args.unshift('--no-sandbox');
-  const proc = spawn(chrome, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = startChrome(prof, args);
+  let ws; try {
   const wsUrl = await new Promise((res, rej) => {
-    let buf = ''; const t = setTimeout(() => rej(new Error('Chrome did not start')), 30000);
+    let buf = ''; const t = setTimeout(() => rej(new Error('Chrome did not start')), 30000), fail = (why) => { clearTimeout(t); rej(new Error('Chrome did not start: ' + why)); };
+    proc.on('error', (e) => fail(e.message)); proc.on('exit', (code) => fail('exit ' + code));
     proc.stderr.on('data', (d) => { buf += d; const m = buf.match(/ws:\/\/[^\s]+/); if (m) { clearTimeout(t); res(m[0]); } });
   });
   const list = await (await fetch(wsUrl.replace('ws://', 'http://').replace(/\/devtools\/.*/, '/json/list'))).json();
-  const ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r));
+  ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((r, rej) => { const t = setTimeout(() => rej(new Error('Chrome did not answer')), 30000); ws.addEventListener('open', () => { clearTimeout(t); r(); }); ws.addEventListener('error', () => { clearTimeout(t); rej(new Error('Chrome refused the connection')); }); });
+  } catch (e) { await shut(prof, proc); throw e; }   // a browser that did not open is closed too, or Node never ends
   let id = 0; const pending = new Map(); const errors = [];
   ws.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data);
@@ -94,11 +117,7 @@ export async function openPage(url, { width = 1280, height = 800, mobile = false
     if (!r) throw new Error('no element ' + sel); await touch('touchStart', [r]); await sleep(60); await touch('touchEnd'); return r;
   };
   const screenshot = async () => Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64');
-  // proc.kill() only ends Chrome's launcher process on Windows; its renderer/GPU children survive and keep the CPU busy,
-  // which slowed (and stalled) the next Chrome a suite opened. Kill the whole tree instead.
-  const close = async () => { try { ws.close(); } catch {}
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); else proc.kill();
-    await sleep(300); try { rmSync(prof, { recursive: true, force: true }); } catch {} };
+  const close = async () => { try { ws.close(); } catch {} await shut(prof, proc); };
   return { send, evaluate, waitFor, key, keyDown, keyUp, mouse, click, clickSel, touch, tapSel, screenshot, errors, close };
 }
 /** Page init script that hands the page the test-only sprite atlases (tests/lib/sprite-fixture.js) as CONTENT.sprites; `opts` adds fields. */
