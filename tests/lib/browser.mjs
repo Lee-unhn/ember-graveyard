@@ -38,7 +38,10 @@ const killTree = (proc) => { if (!proc.pid || proc.exitCode !== null || proc.sig
 export const shut = async (prof, proc) => { if (!open.has(prof)) return; killTree(proc);
   for (let i = 0; i < 20; i++) { await sleep(300); try { rmSync(prof, { recursive: true, force: true }); open.delete(prof); return; } catch {} }
   console.warn('[browser] profile still locked, left for the exit handler: ' + prof); };
-process.on('exit', () => { for (const [dir, proc] of open) { killTree(proc); try { rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); } catch {} } });
+// Nothing asynchronous can run while the process ends, so wait with Atomics.wait and try again; rmSync's own maxRetries is not enough.
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+process.on('exit', () => { for (const [dir, proc] of open) { killTree(proc);
+  for (let i = 0; i < 20; i++) { nap(300); try { rmSync(dir, { recursive: true, force: true }); break; } catch {} } } });
 /** Start Chrome with profile folder `prof`. Chrome downloads its own components in the background (about 20 MB a start) and leaves them
  *  in the system temp folder when it is killed: switch that off, and keep its temp files inside the profile so they go with it. */
 export function startChrome(prof, args) {
