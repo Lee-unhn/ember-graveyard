@@ -77,7 +77,7 @@ function walk(dir, out = [], root = dir, ign = ignoredSet(root)) {
   return out;
 }
 
-export function staticGates(root) {
+export function staticGates(root, maxCode = MAX_CODE_BYTES) {
   const page = join(root, 'index.html');
   const { html, scripts: pageScripts, localFiles } = pageSources(root);
   const localText = ownCode(pageScripts).map((s) => s.text).join('\n');
@@ -88,7 +88,7 @@ export function staticGates(root) {
   bytes <= MAX_BYTES ? ok(`size ${bytes} B <= ${MAX_BYTES}`) : bad(`size ${bytes} B > ${MAX_BYTES}`);
   // the game code used to sit inside index.html; after the engine/content split the same budget idea covers page + every local script the page loads (kit/, content/, anything else added later; the model and voice files are data loaded at run time, not counted)
   const codeBytes = bytes + ownCode(pageScripts).reduce((n, s) => n + Buffer.byteLength(s.text), 0);
-  codeBytes <= MAX_CODE_BYTES ? ok(`page code (index + every local script) ${codeBytes} B <= ${MAX_CODE_BYTES}`) : bad(`page code ${codeBytes} B > ${MAX_CODE_BYTES}`);
+  codeBytes <= maxCode ? ok(`page code (index + every local script) ${codeBytes} B <= ${maxCode}`) : bad(`page code ${codeBytes} B > ${maxCode}`);
   const kitDir = join(root, 'kit'), onDemand = existsSync(kitDir) ? readdirSync(kitDir).filter((f) => f.endsWith('.js') && !localFiles.includes('kit/' + f)) : [];
   const odBytes = onDemand.reduce((n, f) => n + statSync(join(kitDir, f)).size, 0);
   odBytes <= MAX_ONDEMAND_BYTES ? ok(`on-demand engine modules (${onDemand.join(', ') || 'none'}) ${odBytes} B <= ${MAX_ONDEMAND_BYTES}`) : bad(`on-demand engine modules ${odBytes} B > ${MAX_ONDEMAND_BYTES}`);
@@ -318,13 +318,14 @@ function selftest() {
   atLimit === 0 && overLimit === 1 ? ok(`code budget: exactly ${MAX_CODE_BYTES} B passes, one byte more fails`) : bad(`code budget gate: at the limit ${atLimit} failures, one byte over ${overLimit} failures (want 0 and 1)`);
   // scripts only from this site, libraries only as pinned (DEVLOG #167): a clean copy passes, each planted defect turns the gates red
   const T3 = '<script src="vendor/three/r128/three.min.js"></script>', GL = '<script src="vendor/three/r128/GLTFLoader.js" defer></script>';
+  // (room for the planted tags: the size gate has its own test above)
   const vendorTrips = (html, file) => {
     const d = mkdtempSync(join(tmpdir(), 'eg-vendor-'));
     try {
       siteCopy(d); const h0 = readFileSync(join(ROOT, 'index.html'), 'utf8');
       if (!h0.includes(T3) || !h0.includes(GL)) return -1;
       writeFileSync(join(d, 'index.html'), html ? html(h0) : h0); if (file) file(d);
-      const b0 = failures; staticGates(d); const n = failures - b0; failures = b0; return n;
+      const b0 = failures; staticGates(d, MAX_CODE_BYTES + 1024); const n = failures - b0; failures = b0; return n;
     } finally { rmSync(d, { recursive: true, force: true }); }
   };
   const oneByte = (d) => { const p = join(d, 'vendor/three/r128/three.min.js'), b = readFileSync(p), i = b.indexOf('2010-2021'); b[i + 8] = 0x32; writeFileSync(p, b); }; // "2021" -> "2022" in the licence comment: still compiles
