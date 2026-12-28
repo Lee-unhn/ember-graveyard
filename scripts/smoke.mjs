@@ -10,10 +10,11 @@ import { join, dirname, extname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import vm from 'node:vm';
 import { pageSources } from '../tests/lib/pagesrc.mjs';
+import { startChrome, shut } from '../tests/lib/browser.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_BYTES = 150 * 1024;
@@ -174,8 +175,8 @@ async function browserProbe(root, liveUrl) {
   const url = liveUrl || `http://127.0.0.1:${srv.address().port}/index.html`;
   console.log('  probing ' + url);
   const prof = mkdtempSync(join(tmpdir(), 'eg-probe-'));
-  const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-    '--window-size=1280,800', '--no-first-run', '--no-default-browser-check', ...(process.env.EG_AUDIBLE ? [] : ['--mute-audio', '--disable-audio-output']), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = startChrome(prof, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--window-size=1280,800', '--no-first-run', '--no-default-browser-check', ...(process.env.EG_AUDIBLE ? [] : ['--mute-audio', '--disable-audio-output']), 'about:blank']);
   try {
     const wsUrl = await new Promise((res, rej) => {
       let buf = ''; const t = setTimeout(() => rej(new Error('Chrome did not start')), 20000);
@@ -281,8 +282,7 @@ async function browserProbe(root, liveUrl) {
     if (fontMiss.length) console.log(`  NOTE web font did not load (${fontMiss.length}), the page used system fonts: ${fontMiss[0]}`);
     ws.close();
   } catch (e) { bad('probe crashed: ' + e.message); }
-  // Windows: proc.kill() leaves Chrome's child processes running and they slow every later suite (DEVLOG #32, #34)
-  finally { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); else proc.kill(); srv.close(); await sleep(300); try { rmSync(prof, { recursive: true, force: true }); } catch {} }
+  finally { srv.close(); await shut(prof, proc); }
 }
 
 // ---------------------------------------------------------------- self-test
